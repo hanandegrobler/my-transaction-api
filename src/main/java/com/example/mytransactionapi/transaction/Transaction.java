@@ -31,6 +31,11 @@ public class Transaction {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
+	@NotBlank
+	@Size(max = 100)
+	@Column(nullable = false, unique = true, length = 100)
+	private String reference;
+
 	@NotNull
 	@Min(10_000_000)
 	@Max(99_999_999)
@@ -67,8 +72,9 @@ public class Transaction {
 	protected Transaction() {
 	}
 
-	public Transaction(Integer clientId, String source, BigDecimal amount, Instant transactionDate,
+	public Transaction(String reference, Integer clientId, String source, BigDecimal amount, Instant transactionDate,
 			String currencyCode, TransactionType transactionType) {
+		this.reference = reference;
 		this.clientId = clientId;
 		this.source = source;
 		this.amount = amount;
@@ -79,6 +85,10 @@ public class Transaction {
 
 	public Long getId() {
 		return id;
+	}
+
+	public String getReference() {
+		return reference;
 	}
 
 	public Integer getClientId() {

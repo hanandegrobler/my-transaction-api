@@ -17,3 +17,32 @@ services:
       - '127.0.0.1:8280:8080'
     volumes:
       - './keycloak:/opt/keycloak/data/import:ro'
+  kafka:
+    image: 'apache/kafka:4.4.0'
+    environment:
+      - 'KAFKA_HEAP_OPTS=-Xmx384m -Xms128m'
+      - 'KAFKA_NODE_ID=1'
+      - 'KAFKA_PROCESS_ROLES=broker,controller'
+      # HOST is for your machine (the app), INTERNAL is for other containers (Kafka UI)
+      - 'KAFKA_LISTENERS=HOST://:9092,INTERNAL://:19092,CONTROLLER://:9093'
+      - 'KAFKA_ADVERTISED_LISTENERS=HOST://localhost:9092,INTERNAL://kafka:19092'
+      - 'KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=HOST:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT'
+      - 'KAFKA_INTER_BROKER_LISTENER_NAME=INTERNAL'
+      - 'KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER'
+      - 'KAFKA_CONTROLLER_QUORUM_VOTERS=1@kafka:9093'
+      - 'KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1'
+      - 'KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1'
+      - 'KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1'
+      - 'KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0'
+    ports:
+      - '127.0.0.1:9092:9092'
+  kafka-ui:
+    image: 'kafbat/kafka-ui:v1.5.1'
+    depends_on:
+      - kafka
+    environment:
+      - 'KAFKA_CLUSTERS_0_NAME=local'
+      - 'KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka:19092'
+      - 'JAVA_OPTS=-Xmx256m'
+    ports:
+      - '127.0.0.1:8091:8080'
