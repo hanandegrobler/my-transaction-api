@@ -1,0 +1,19 @@
+meta {
+  name: Get transactions by client
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/transactions
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+assert {
+  res.status: eq 200
+}

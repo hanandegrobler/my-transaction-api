@@ -1,0 +1,25 @@
+meta {
+  name: Token - savings
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{keycloakUrl}}/realms/transactions/protocol/openid-connect/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: client_credentials
+  client_id: savings-service
+  client_secret: savings-local-secret
+}
+
+script:post-response {
+  bru.setVar("accessToken", res.body.access_token);
+}
+
+assert {
+  res.status: eq 200
+}

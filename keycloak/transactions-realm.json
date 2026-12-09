@@ -1,0 +1,47 @@
+{
+  "realm": "transactions",
+  "enabled": true,
+  "roles": { "realm": [ { "name": "savings" }, { "name": "credit" }, { "name": "admin" } ] },
+  "clients": [
+    {
+      "clientId": "savings-service",
+      "secret": "savings-local-secret",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "webOrigins": ["http://localhost:8080"],
+      "protocolMappers": [ { "name": "api-audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+        "config": { "included.custom.audience": "my-transaction-api", "access.token.claim": "true" } } ]
+    },
+    {
+      "clientId": "credit-service",
+      "secret": "credit-local-secret",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "webOrigins": ["http://localhost:8080"],
+      "protocolMappers": [ { "name": "api-audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+        "config": { "included.custom.audience": "my-transaction-api", "access.token.claim": "true" } } ]
+    },
+    {
+      "clientId": "api-docs",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:8080/swagger-ui/oauth2-redirect.html"],
+      "webOrigins": ["http://localhost:8080"],
+      "protocolMappers": [ { "name": "api-audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+        "config": { "included.custom.audience": "my-transaction-api", "access.token.claim": "true" } } ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin-user", "enabled": true, "emailVerified": true,
+      "firstName": "Admin", "lastName": "User", "email": "admin-user@example.com",
+      "credentials": [ { "type": "password", "value": "admin-local-password", "temporary": false } ],
+      "realmRoles": ["admin"]
+    },
+    { "username": "service-account-savings-service", "enabled": true, "serviceAccountClientId": "savings-service", "realmRoles": ["savings"] },
+    { "username": "service-account-credit-service", "enabled": true, "serviceAccountClientId": "credit-service", "realmRoles": ["credit"] }
+  ]
+}

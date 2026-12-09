@@ -1,0 +1,26 @@
+meta {
+  name: Token - admin
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{keycloakUrl}}/realms/transactions/protocol/openid-connect/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: password
+  client_id: api-docs
+  username: admin-user
+  password: admin-local-password
+}
+
+script:post-response {
+  bru.setVar("accessToken", res.body.access_token);
+}
+
+assert {
+  res.status: eq 200
+}
