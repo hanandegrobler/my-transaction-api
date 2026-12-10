@@ -36,3 +36,12 @@ services:
       - 'JAVA_OPTS=-Xmx256m'
     ports:
       - '127.0.0.1:8091:8080'
+  grafana:
+    image: 'grafana/otel-lgtm:0.42.0'
+    ports:
+      - '127.0.0.1:3000:3000'
+      - '127.0.0.1:4317:4317'
+      - '127.0.0.1:4318:4318'
+    volumes:
+      - './grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/my-transaction-api.yaml:ro'
+      - './grafana/dashboards:/otel-lgtm/my-transaction-api-dashboards:ro'

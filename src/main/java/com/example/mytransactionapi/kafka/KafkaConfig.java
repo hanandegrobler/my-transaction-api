@@ -33,6 +33,10 @@ public class KafkaConfig {
 	 */
 	@Bean
 	DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> template, MeterRegistry registry) {
+		// Start the known reasons at zero, so the first rejection shows up as an increase
+		for (String reason : new String[] { "invalid-json", "invalid-values" }) {
+			registry.counter("transactions.consumed", "result", "rejected", "reason", reason);
+		}
 		DeadLetterPublishingRecoverer deadLetters = new DeadLetterPublishingRecoverer(template);
 		DefaultErrorHandler handler = new DefaultErrorHandler((record, exception) -> {
 			registry.counter("transactions.consumed", "result", "rejected", "reason", reason(exception)).increment();
