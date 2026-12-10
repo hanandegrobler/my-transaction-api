@@ -7,13 +7,6 @@ meta {
 get {
   url: {{baseUrl}}/actuator/health
   body: none
-  auth: bearer
+  auth: none
 }
 
-auth:bearer {
-  token: {{accessToken}}
-}
-
-docs {
-  Works without a token. With an admin token (run "Token - admin" first) it also shows the database and disk details.
-}

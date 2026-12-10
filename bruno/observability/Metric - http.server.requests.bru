@@ -7,13 +7,6 @@ meta {
 get {
   url: {{baseUrl}}/actuator/metrics/http.server.requests
   body: none
-  auth: bearer
+  auth: none
 }
 
-auth:bearer {
-  token: {{accessToken}}
-}
-
-docs {
-  Needs an admin token: run "Token - admin" first.
-}
