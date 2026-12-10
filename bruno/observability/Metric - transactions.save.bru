@@ -1,0 +1,19 @@
+meta {
+  name: Metric - transactions.save
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/actuator/metrics/transactions.save
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  Needs an admin token: run "Token - admin" first.
+}

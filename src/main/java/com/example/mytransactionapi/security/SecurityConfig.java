@@ -25,6 +25,8 @@ public class SecurityConfig {
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						// The documentation pages are open; calling the API from them still needs a token
 						.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+						.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+						.requestMatchers("/actuator/**").hasRole("admin")
 						// All roles can read everything until per-domain access is decided
 						.anyRequest().hasAnyRole("savings", "credit", "admin"))
 				.oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults()))

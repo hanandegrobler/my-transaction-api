@@ -1,5 +1,6 @@
 package com.example.mytransactionapi.kafka;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.ConstraintViolationException;
 
 import org.apache.kafka.clients.admin.NewTopic;
@@ -31,10 +32,29 @@ public class KafkaConfig {
 	 * "<topic>-dlt" topic. Malformed or invalid messages skip the retries.
 	 */
 	@Bean
-	DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> template) {
-		DefaultErrorHandler handler = new DefaultErrorHandler(new DeadLetterPublishingRecoverer(template),
-				new FixedBackOff(1000L, 3));
+	DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> template, MeterRegistry registry) {
+		DeadLetterPublishingRecoverer deadLetters = new DeadLetterPublishingRecoverer(template);
+		DefaultErrorHandler handler = new DefaultErrorHandler((record, exception) -> {
+			registry.counter("transactions.consumed", "result", "rejected", "reason", reason(exception)).increment();
+			deadLetters.accept(record, exception);
+		}, new FixedBackOff(1000L, 3));
 		handler.addNotRetryableExceptions(JacksonException.class, ConstraintViolationException.class);
 		return handler;
+	}
+
+	/** A short reason for the metric, such as "invalid-json". */
+	private static String reason(Exception exception) {
+		Throwable cause = exception;
+		while (cause.getCause() != null && !(cause instanceof JacksonException)
+				&& !(cause instanceof ConstraintViolationException)) {
+			cause = cause.getCause();
+		}
+		if (cause instanceof JacksonException) {
+			return "invalid-json";
+		}
+		if (cause instanceof ConstraintViolationException) {
+			return "invalid-values";
+		}
+		return cause.getClass().getSimpleName();
 	}
 }

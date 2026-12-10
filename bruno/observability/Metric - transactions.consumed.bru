@@ -1,0 +1,19 @@
+meta {
+  name: Metric - transactions.consumed
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/actuator/metrics/transactions.consumed
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  Needs an admin token: run "Token - admin" first.
+}

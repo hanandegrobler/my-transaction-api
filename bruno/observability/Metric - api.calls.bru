@@ -1,0 +1,19 @@
+meta {
+  name: Metric - api.calls
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/actuator/metrics/api.calls
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  Needs an admin token: run "Token - admin" first.
+}
