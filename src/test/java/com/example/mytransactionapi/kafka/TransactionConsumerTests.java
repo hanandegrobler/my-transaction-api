@@ -46,7 +46,7 @@ class TransactionConsumerTests {
 		String reference = uniqueReference();
 		double savedBefore = consumed("saved", "none", expectedSource);
 
-		send(topic, message(reference, 30000001));
+		send(topic, message(reference, 30000001, "Checkers Sandton", "INV-2026-0042"));
 
 		await().atMost(TIMEOUT).until(() -> countByReference(reference) == 1);
 		var row = jdbc.queryForMap("SELECT * FROM transactions WHERE reference = ?", reference);
@@ -56,6 +56,8 @@ class TransactionConsumerTests {
 		assertThat(row.get("amount").toString()).isEqualTo("150.2500");
 		assertThat(row.get("currency_code")).isEqualTo("ZAR");
 		assertThat(row.get("transaction_type")).isEqualTo("CREDIT");
+		assertThat(row.get("description")).isEqualTo("Checkers Sandton");
+		assertThat(row.get("merchant_reference")).isEqualTo("INV-2026-0042");
 		assertThat(consumed("saved", "none", expectedSource)).isGreaterThan(savedBefore);
 	}
 
@@ -70,6 +72,10 @@ class TransactionConsumerTests {
 
 		await().atMost(TIMEOUT).until(() -> consumed("duplicate", "none", "EFT") > duplicatesBefore);
 		assertThat(countByReference(reference)).isEqualTo(1);
+		// These messages have no description or merchant reference, so both are saved as null
+		var row = jdbc.queryForMap("SELECT description, merchant_reference FROM transactions WHERE reference = ?", reference);
+		assertThat(row.get("description")).isNull();
+		assertThat(row.get("merchant_reference")).isNull();
 	}
 
 	@Test
@@ -105,11 +111,20 @@ class TransactionConsumerTests {
 		return "TEST-" + UUID.randomUUID();
 	}
 
+	/** A message without a description or merchant reference. */
 	private static String message(String reference, int clientId) {
 		return """
 				{"reference":"%s","clientId":%d,"source":"SOMETHING-ELSE","amount":150.25,
 				 "transactionDate":"2026-06-01T10:15:30Z","currencyCode":"ZAR","transactionType":"CREDIT"}"""
 			.formatted(reference, clientId);
+	}
+
+	private static String message(String reference, int clientId, String description, String merchantReference) {
+		return """
+				{"reference":"%s","clientId":%d,"source":"SOMETHING-ELSE","amount":150.25,
+				 "transactionDate":"2026-06-01T10:15:30Z","currencyCode":"ZAR","transactionType":"CREDIT",
+				 "description":"%s","merchantReference":"%s"}"""
+			.formatted(reference, clientId, description, merchantReference);
 	}
 
 	private int countByReference(String reference) {

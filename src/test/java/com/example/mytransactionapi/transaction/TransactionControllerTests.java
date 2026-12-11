@@ -1,6 +1,7 @@
 package com.example.mytransactionapi.transaction;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -31,11 +32,11 @@ class TransactionControllerTests {
 	@Test
 	void returnsTheClientsTransactionsNewestFirst() throws Exception {
 		repository.save(new Transaction("API-OLD", CLIENT, "TEST", new BigDecimal("10.1234"),
-				Instant.parse("2026-01-01T08:00:00Z"), "ZAR", TransactionType.DEBIT));
+				Instant.parse("2026-01-01T08:00:00Z"), "ZAR", TransactionType.DEBIT, null, null));
 		repository.save(new Transaction("API-NEW", CLIENT, "TEST", new BigDecimal("99.5000"),
-				Instant.parse("2026-02-01T08:00:00Z"), "USD", TransactionType.CREDIT));
+				Instant.parse("2026-02-01T08:00:00Z"), "USD", TransactionType.CREDIT, "Salary", "PAYROLL-2026-02"));
 		repository.save(new Transaction("API-OTHER", OTHER_CLIENT, "TEST", BigDecimal.ONE,
-				Instant.parse("2026-03-01T08:00:00Z"), "ZAR", TransactionType.DEBIT));
+				Instant.parse("2026-03-01T08:00:00Z"), "ZAR", TransactionType.DEBIT, null, null));
 
 		mvc.perform(get("/api/clients/{clientId}/transactions", CLIENT))
 			.andExpect(status().isOk())
@@ -43,7 +44,11 @@ class TransactionControllerTests {
 			.andExpect(jsonPath("$[0].clientId").value(CLIENT))
 			.andExpect(jsonPath("$[0].amount").value(99.5))
 			.andExpect(jsonPath("$[0].currencyCode").value("USD"))
-			.andExpect(jsonPath("$[0].transactionType").value("CREDIT"));
+			.andExpect(jsonPath("$[0].transactionType").value("CREDIT"))
+			.andExpect(jsonPath("$[0].description").value("Salary"))
+			.andExpect(jsonPath("$[0].merchantReference").value("PAYROLL-2026-02"))
+			.andExpect(jsonPath("$[1].description").value(nullValue()))
+			.andExpect(jsonPath("$[1].merchantReference").value(nullValue()));
 	}
 
 	@Test

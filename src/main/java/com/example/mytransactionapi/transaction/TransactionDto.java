@@ -8,12 +8,14 @@ import java.time.Instant;
  * entity, so a column added to the table isn't exposed until it is added here.
  */
 public record TransactionDto(Long id, String reference, Integer clientId, String source, BigDecimal amount,
-		Instant transactionDate, String currencyCode, TransactionType transactionType) {
+		Instant transactionDate, String currencyCode, TransactionType transactionType, String description,
+		String merchantReference) {
 
 	static TransactionDto from(Transaction transaction) {
 		return new TransactionDto(transaction.getId(), transaction.getReference(), transaction.getClientId(),
 				transaction.getSource(), transaction.getAmount(), transaction.getTransactionDate(),
-				transaction.getCurrencyCode(), transaction.getTransactionType());
+				transaction.getCurrencyCode(), transaction.getTransactionType(), transaction.getDescription(),
+				transaction.getMerchantReference());
 	}
 
 }

@@ -66,7 +66,7 @@ public class TransactionConsumer {
 
 		int inserted = saveTimer.record(() -> repository.insertIfAbsent(message.reference(), message.clientId(), source,
 				message.amount(), message.transactionDate(), message.currencyCode(),
-				message.transactionType().name()));
+				message.transactionType().name(), message.description(), message.merchantReference()));
 		if (inserted == 1) {
 			consumed("saved", source).increment();
 		}

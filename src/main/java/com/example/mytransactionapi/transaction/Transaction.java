@@ -69,11 +69,20 @@ public class Transaction {
 	@Column(name = "transaction_type", nullable = false, length = 6)
 	private TransactionType transactionType;
 
+	@Size(max = 255)
+	@Column(length = 255)
+	private String description;
+
+	@Size(max = 100)
+	@Column(name = "merchant_reference", length = 100)
+	private String merchantReference;
+
 	protected Transaction() {
 	}
 
 	public Transaction(String reference, Integer clientId, String source, BigDecimal amount, Instant transactionDate,
-			String currencyCode, TransactionType transactionType) {
+			String currencyCode, TransactionType transactionType, String description,
+			String merchantReference) {
 		this.reference = reference;
 		this.clientId = clientId;
 		this.source = source;
@@ -81,6 +90,8 @@ public class Transaction {
 		this.transactionDate = transactionDate;
 		this.currencyCode = currencyCode;
 		this.transactionType = transactionType;
+		this.description = description;
+		this.merchantReference = merchantReference;
 	}
 
 	public Long getId() {
@@ -113,5 +124,13 @@ public class Transaction {
 
 	public TransactionType getTransactionType() {
 		return transactionType;
+	}
+
+	public String getDescription() {
+		return description;
+	}
+
+	public String getMerchantReference() {
+		return merchantReference;
 	}
 }

@@ -24,5 +24,7 @@ public record TransactionMessage(
 		@NotNull @Positive @Digits(integer = 15, fraction = 4) BigDecimal amount,
 		@NotNull Instant transactionDate,
 		@NotNull @Pattern(regexp = "[A-Z]{3}") String currencyCode,
-		@NotNull TransactionType transactionType) {
+		@NotNull TransactionType transactionType,
+		@Size(max = 255) String description,
+		@Size(max = 100) String merchantReference) {
 }

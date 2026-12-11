@@ -22,7 +22,7 @@ class MyTransactionApiApplicationTests {
 	@Test
 	void flywayAppliesAllMigrations() {
 		Integer applied = jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class);
-		assertThat(applied).isEqualTo(2);
+		assertThat(applied).isEqualTo(3);
 	}
 
 	@Test
