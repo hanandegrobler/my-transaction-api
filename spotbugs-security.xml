@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Report only security problems (FindSecBugs), not SpotBugs' general code-style checks -->
+<FindBugsFilter>
+	<Match>
+		<Bug category="SECURITY"/>
+	</Match>
+</FindBugsFilter>

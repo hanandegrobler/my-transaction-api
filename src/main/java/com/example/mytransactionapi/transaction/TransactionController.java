@@ -21,7 +21,7 @@ public class TransactionController {
 	}
 
 	@GetMapping
-	public List<Transaction> findByClient(@PathVariable @Min(10_000_000) @Max(99_999_999) Integer clientId) {
-		return repository.findByClientIdOrderByTransactionDateDesc(clientId);
+	public List<TransactionDto> findByClient(@PathVariable @Min(10_000_000) @Max(99_999_999) Integer clientId) {
+		return repository.findByClientIdOrderByTransactionDateDesc(clientId).stream().map(TransactionDto::from).toList();
 	}
 }
