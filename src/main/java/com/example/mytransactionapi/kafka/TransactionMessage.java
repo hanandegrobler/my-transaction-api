@@ -16,7 +16,7 @@ import jakarta.validation.constraints.Size;
 
 /**
  * The JSON message expected on each transaction topic. The source comes from the topic, so a "source" field in the
- * message is ignored.
+ * message is ignored. The optional mcc is not validated here: the consumer ignores it if it is not 4 digits.
  */
 public record TransactionMessage(
 		@NotBlank @Size(max = 100) String reference,
@@ -26,5 +26,7 @@ public record TransactionMessage(
 		@NotNull @Pattern(regexp = "[A-Z]{3}") String currencyCode,
 		@NotNull TransactionType transactionType,
 		@Size(max = 255) String description,
-		@Size(max = 100) String merchantReference) {
+		@Size(max = 100) String merchantReference,
+		// Not validated: a bad MCC must not cost us the transaction. The consumer ignores it (see TransactionConsumer).
+		String mcc) {
 }

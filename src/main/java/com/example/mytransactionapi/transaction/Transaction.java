@@ -7,10 +7,15 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import com.example.mytransactionapi.category.Category;
+
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -77,12 +82,26 @@ public class Transaction {
 	@Column(name = "merchant_reference", length = 100)
 	private String merchantReference;
 
+	@Pattern(regexp = "\\d{4}")
+	@JdbcTypeCode(SqlTypes.CHAR)
+	@Column(length = 4)
+	private String mcc;
+
+	@NotNull
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	@JoinColumn(name = "category_id", nullable = false)
+	private Category category;
+
+	/** The category rule that chose the category, or null if no rule matched. */
+	@Column(name = "category_rule_id")
+	private Long categoryRuleId;
+
 	protected Transaction() {
 	}
 
 	public Transaction(String reference, Integer clientId, String source, BigDecimal amount, Instant transactionDate,
 			String currencyCode, TransactionType transactionType, String description,
-			String merchantReference) {
+			String merchantReference, String mcc, Category category, Long categoryRuleId) {
 		this.reference = reference;
 		this.clientId = clientId;
 		this.source = source;
@@ -92,6 +111,9 @@ public class Transaction {
 		this.transactionType = transactionType;
 		this.description = description;
 		this.merchantReference = merchantReference;
+		this.mcc = mcc;
+		this.category = category;
+		this.categoryRuleId = categoryRuleId;
 	}
 
 	public Long getId() {
@@ -132,5 +154,17 @@ public class Transaction {
 
 	public String getMerchantReference() {
 		return merchantReference;
+	}
+
+	public String getMcc() {
+		return mcc;
+	}
+
+	public Category getCategory() {
+		return category;
+	}
+
+	public Long getCategoryRuleId() {
+		return categoryRuleId;
 	}
 }

@@ -67,6 +67,19 @@
       "datasource": { "type": "loki", "uid": "loki" },
       "targets": [ { "refId": "A", "expr": "{service_name=\"my-transaction-api\"} | detected_level=~\"warn|error\"" } ],
       "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending", "enableLogDetails": true }
+    },
+    { "type": "row", "title": "Categories", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 34 }, "collapsed": false, "panels": [] },
+    {
+      "type": "stat", "title": "Uncategorised (time range)", "gridPos": { "h": 8, "w": 6, "x": 0, "y": 35 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum(increase(transactions_categorised_total{job=\"my-transaction-api\", matched_by=\"none\"}[$__range])) or vector(0)" } ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "type": "timeseries", "title": "Categorised per minute, by how matched", "gridPos": { "h": 8, "w": 18, "x": 6, "y": 35 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum by (matched_by) (rate(transactions_categorised_total{job=\"my-transaction-api\"}[1m])) * 60", "legendFormat": "{{matched_by}}" } ],
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "fillOpacity": 60, "stacking": { "mode": "normal" } } }, "overrides": [] }
     }
   ]
 }

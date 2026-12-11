@@ -17,6 +17,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.ConsumerFactory;
@@ -103,6 +104,81 @@ class TransactionConsumerTests {
 		assertThat(consumed("rejected", "invalid-values", "DEBIT_ORDER")).isGreaterThan(invalidValuesBefore);
 	}
 
+	@Test
+	void categorisesFromTheMccWhenThereIsNoMatchingDescription() throws Exception {
+		String reference = uniqueReference();
+		double before = categorised("mcc");
+
+		send("pos-transactions", message(reference, 30000004, "Corner shop", null, "5411"));
+
+		await().atMost(TIMEOUT).until(() -> countByReference(reference) == 1);
+		assertCategory(reference, "GROCERIES", "SELECT id FROM category_rules WHERE mcc_from = 5411 AND mcc_to = 5411");
+		assertThat(categorised("mcc")).isGreaterThan(before);
+	}
+
+	@Test
+	void categorisesFromTheDescriptionWhenThereIsNoMcc() throws Exception {
+		String reference = uniqueReference();
+		double before = categorised("description");
+
+		send("debit-order-transactions", message(reference, 30000005, "Debit order NETFLIX.COM", null));
+
+		await().atMost(TIMEOUT).until(() -> countByReference(reference) == 1);
+		assertCategory(reference, "ENTERTAINMENT",
+				"SELECT id FROM category_rules WHERE match_type = 'DESCRIPTION_CONTAINS' AND pattern = 'NETFLIX'");
+		assertThat(categorised("description")).isGreaterThan(before);
+	}
+
+	@Test
+	void aDescriptionRuleBeatsTheMcc() throws Exception {
+		String reference = uniqueReference();
+
+		// Uber Eats uses the taxi MCC (4121, transport), but the description says it is food
+		send("pos-transactions", message(reference, 30000006, "UBER EATS Sandton", null, "4121"));
+
+		await().atMost(TIMEOUT).until(() -> countByReference(reference) == 1);
+		assertCategory(reference, "EATING_OUT",
+				"SELECT id FROM category_rules WHERE match_type = 'DESCRIPTION_CONTAINS' AND pattern = 'UBER EATS'");
+	}
+
+	/** The transaction matters more than its category, so a bad MCC is ignored and never dead-lettered. */
+	@ParameterizedTest
+	@ValueSource(strings = { "54", "54111", "abcd", "54 1", "-411", "this is far longer than any real merchant category code" })
+	void savesATransactionWithAnInvalidMccAndIgnoresTheMcc(String badMcc) throws Exception {
+		String withoutDescription = uniqueReference();
+		String withDescription = uniqueReference();
+
+		send("pos-transactions", message(withoutDescription, 30000008, null, null, badMcc));
+		send("pos-transactions", message(withDescription, 30000009, "Debit order NETFLIX.COM", null, badMcc));
+
+		await().atMost(TIMEOUT).until(() -> countByReference(withoutDescription) == 1 && countByReference(withDescription) == 1);
+		// The bad MCC is not stored, and with nothing else to go on the transaction is uncategorised
+		var row = jdbc.queryForMap("SELECT t.mcc, c.code, t.category_rule_id FROM transactions t JOIN categories c "
+				+ "ON c.id = t.category_id WHERE t.reference = ?", withoutDescription);
+		assertThat(row.get("mcc")).isNull();
+		assertThat(row.get("code")).isEqualTo("UNCATEGORISED");
+		assertThat(row.get("category_rule_id")).isNull();
+		// A matching description still categorises it
+		assertCategory(withDescription, "ENTERTAINMENT",
+				"SELECT id FROM category_rules WHERE match_type = 'DESCRIPTION_CONTAINS' AND pattern = 'NETFLIX'");
+		assertThat(jdbc.queryForObject("SELECT mcc FROM transactions WHERE reference = ?", String.class, withDescription)).isNull();
+	}
+
+	@Test
+	void leavesATransactionUncategorisedWhenNoRuleMatches() throws Exception {
+		String reference = uniqueReference();
+		double before = categorised("none");
+
+		send("eft-transactions", message(reference, 30000007, "Gift for mom", null));
+
+		await().atMost(TIMEOUT).until(() -> countByReference(reference) == 1);
+		var row = jdbc.queryForMap("SELECT c.code, t.category_rule_id FROM transactions t JOIN categories c "
+				+ "ON c.id = t.category_id WHERE t.reference = ?", reference);
+		assertThat(row.get("code")).isEqualTo("UNCATEGORISED");
+		assertThat(row.get("category_rule_id")).isNull();
+		assertThat(categorised("none")).isGreaterThan(before);
+	}
+
 	private void send(String topic, String payload) throws Exception {
 		kafka.send(topic, payload).get();
 	}
@@ -120,15 +196,42 @@ class TransactionConsumerTests {
 	}
 
 	private static String message(String reference, int clientId, String description, String merchantReference) {
-		return """
+		return message(reference, clientId, description, merchantReference, null);
+	}
+
+	/** A message with the optional fields that are not null. */
+	private static String message(String reference, int clientId, String description, String merchantReference,
+			String mcc) {
+		StringBuilder json = new StringBuilder("""
 				{"reference":"%s","clientId":%d,"source":"SOMETHING-ELSE","amount":150.25,
-				 "transactionDate":"2026-06-01T10:15:30Z","currencyCode":"ZAR","transactionType":"CREDIT",
-				 "description":"%s","merchantReference":"%s"}"""
-			.formatted(reference, clientId, description, merchantReference);
+				 "transactionDate":"2026-06-01T10:15:30Z","currencyCode":"ZAR","transactionType":"CREDIT"
+				""".formatted(reference, clientId).strip());
+		if (description != null) {
+			json.append(",\"description\":\"").append(description).append("\"");
+		}
+		if (merchantReference != null) {
+			json.append(",\"merchantReference\":\"").append(merchantReference).append("\"");
+		}
+		if (mcc != null) {
+			json.append(",\"mcc\":\"").append(mcc).append("\"");
+		}
+		return json.append("}").toString();
 	}
 
 	private int countByReference(String reference) {
 		return jdbc.queryForObject("SELECT count(*) FROM transactions WHERE reference = ?", Integer.class, reference);
+	}
+
+	private double categorised(String matchedBy) {
+		return registry.counter("transactions.categorised", "matched_by", matchedBy).count();
+	}
+
+	/** Checks the saved category, and that the stored rule is the one the query finds. */
+	private void assertCategory(String reference, String expectedCode, String ruleIdQuery) {
+		var row = jdbc.queryForMap("SELECT c.code, t.category_rule_id FROM transactions t JOIN categories c "
+				+ "ON c.id = t.category_id WHERE t.reference = ?", reference);
+		assertThat(row.get("code")).isEqualTo(expectedCode);
+		assertThat(row.get("category_rule_id")).isEqualTo(jdbc.queryForObject(ruleIdQuery, Long.class));
 	}
 
 	private double consumed(String result, String reason, String source) {
