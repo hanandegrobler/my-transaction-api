@@ -7,7 +7,7 @@
   "time": { "from": "now-1h", "to": "now" },
   "schemaVersion": 39,
   "panels": [
-    { "type": "row", "title": "Kafka: transactions topic", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 }, "collapsed": false, "panels": [] },
+    { "type": "row", "title": "Kafka: POS, EFT and debit order topics", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 }, "collapsed": false, "panels": [] },
     {
       "type": "stat", "title": "Saved (time range)", "gridPos": { "h": 5, "w": 6, "x": 0, "y": 1 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
@@ -23,7 +23,7 @@
       "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } }
     },
     {
-      "type": "stat", "title": "Rejected to transactions-dlt (time range)", "gridPos": { "h": 5, "w": 6, "x": 12, "y": 1 },
+      "type": "stat", "title": "Rejected to -dlt topics (time range)", "gridPos": { "h": 5, "w": 6, "x": 12, "y": 1 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [ { "refId": "A", "expr": "sum(increase(transactions_consumed_total{job=\"my-transaction-api\", result=\"rejected\"}[$__range])) or vector(0)" } ],
       "fieldConfig": { "defaults": { "decimals": 0, "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } }, "overrides": [] },
@@ -37,15 +37,15 @@
       "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } }
     },
     {
-      "type": "timeseries", "title": "Messages per minute, by result", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "type": "timeseries", "title": "Messages per minute, by source and result", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "targets": [ { "refId": "A", "expr": "sum by (result) (rate(transactions_consumed_total{job=\"my-transaction-api\"}[1m])) * 60", "legendFormat": "{{result}}" } ],
+      "targets": [ { "refId": "A", "expr": "sum by (source, result) (rate(transactions_consumed_total{job=\"my-transaction-api\"}[1m])) * 60", "legendFormat": "{{source}} {{result}}" } ],
       "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "fillOpacity": 60, "stacking": { "mode": "normal" } } }, "overrides": [] }
     },
     {
-      "type": "timeseries", "title": "Rejected per minute, by reason", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "type": "timeseries", "title": "Rejected per minute, by source and reason", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "targets": [ { "refId": "A", "expr": "sum by (reason) (rate(transactions_consumed_total{job=\"my-transaction-api\", result=\"rejected\"}[1m])) * 60", "legendFormat": "{{reason}}" } ],
+      "targets": [ { "refId": "A", "expr": "sum by (source, reason) (rate(transactions_consumed_total{job=\"my-transaction-api\", result=\"rejected\"}[1m])) * 60", "legendFormat": "{{source}} {{reason}}" } ],
       "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "fillOpacity": 60, "stacking": { "mode": "normal" } } }, "overrides": [] }
     },
     { "type": "row", "title": "API", "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 }, "collapsed": false, "panels": [] },

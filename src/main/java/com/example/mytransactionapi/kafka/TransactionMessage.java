@@ -14,11 +14,13 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
-/** The JSON message expected on the transactions topic. */
+/**
+ * The JSON message expected on each transaction topic. The source comes from the topic, so a "source" field in the
+ * message is ignored.
+ */
 public record TransactionMessage(
 		@NotBlank @Size(max = 100) String reference,
 		@NotNull @Min(10_000_000) @Max(99_999_999) Integer clientId,
-		@NotBlank @Size(max = 50) String source,
 		@NotNull @Positive @Digits(integer = 15, fraction = 4) BigDecimal amount,
 		@NotNull Instant transactionDate,
 		@NotNull @Pattern(regexp = "[A-Z]{3}") String currencyCode,

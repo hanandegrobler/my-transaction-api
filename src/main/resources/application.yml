@@ -1,0 +1,68 @@
+spring:
+  application:
+    name: my-transaction-api
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    consumer:
+      group-id: my-transaction-api
+      auto-offset-reset: earliest
+    # Trace Kafka messages from producer to listener, and time the listener
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
+
+app:
+  kafka:
+    # Kafka topics that feed the service: topic name: value saved in transactions.source.
+    # Each topic also gets a "-dlt" topic for rejected messages.
+    topics:
+      pos-transactions: POS
+      eft-transactions: EFT
+      debit-order-transactions: DEBIT_ORDER
+
+# --- Observability
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  tracing:
+    sampling:
+      probability: 1.0
+  # Send metrics, traces and logs to Grafana's otel-lgtm container (compose.yaml).
+  # Spring Boot also finds it automatically through Docker Compose; these are for when it doesn't.
+  otlp:
+    metrics:
+      export:
+        url: http://localhost:4318/v1/metrics
+        step: 10s
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: http://localhost:4318/v1/traces
+    logging:
+      export:
+        otlp:
+          endpoint: http://localhost:4318/v1/logs
+  metrics:
+    distribution:
+      # Send histogram buckets so Grafana can show percentiles.
+      # The brackets keep the dots as part of the metric name.
+      percentiles-histogram:
+        "[http.server.requests]": true
+        "[transactions.save]": true
+
+# Readable logs in the console, JSON (Elastic Common Schema) logs in a file
+logging:
+  file:
+    name: logs/my-transaction-api.log
+  structured:
+    format:
+      file: ecs

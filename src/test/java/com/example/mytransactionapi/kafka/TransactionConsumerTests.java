@@ -15,6 +15,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.ConsumerFactory;
@@ -22,10 +24,6 @@ import org.springframework.kafka.core.KafkaTemplate;
 
 @IntegrationTest
 class TransactionConsumerTests {
-
-	private static final String TOPIC = "transactions";
-
-	private static final String DEAD_LETTER_TOPIC = "transactions-dlt";
 
 	private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
@@ -41,46 +39,52 @@ class TransactionConsumerTests {
 	@Autowired
 	MeterRegistry registry;
 
-	@Test
-	void savesAValidMessage() throws Exception {
+	@ParameterizedTest
+	@CsvSource({ "pos-transactions, POS", "eft-transactions, EFT",
+			"debit-order-transactions, DEBIT_ORDER" })
+	void savesAValidMessageWithTheTopicsSource(String topic, String expectedSource) throws Exception {
 		String reference = uniqueReference();
+		double savedBefore = consumed("saved", "none", expectedSource);
 
-		send(message(reference, 30000001));
+		send(topic, message(reference, 30000001));
 
 		await().atMost(TIMEOUT).until(() -> countByReference(reference) == 1);
 		var row = jdbc.queryForMap("SELECT * FROM transactions WHERE reference = ?", reference);
 		assertThat(row.get("client_id")).isEqualTo(30000001);
-		assertThat(row.get("source")).isEqualTo("TEST");
+		// The message says "source":"SOMETHING-ELSE", but the topic decides
+		assertThat(row.get("source")).isEqualTo(expectedSource);
 		assertThat(row.get("amount").toString()).isEqualTo("150.2500");
 		assertThat(row.get("currency_code")).isEqualTo("ZAR");
 		assertThat(row.get("transaction_type")).isEqualTo("CREDIT");
+		assertThat(consumed("saved", "none", expectedSource)).isGreaterThan(savedBefore);
 	}
 
 	@Test
-	void ignoresADuplicateReference() throws Exception {
+	void ignoresADuplicateReferenceEvenFromAnotherTopic() throws Exception {
 		String reference = uniqueReference();
-		double duplicatesBefore = consumed("duplicate", "none");
+		double duplicatesBefore = consumed("duplicate", "none", "EFT");
 
-		send(message(reference, 30000002));
-		send(message(reference, 30000002));
+		send("pos-transactions", message(reference, 30000002));
+		await().atMost(TIMEOUT).until(() -> countByReference(reference) == 1);
+		send("eft-transactions", message(reference, 30000002));
 
-		await().atMost(TIMEOUT).until(() -> consumed("duplicate", "none") > duplicatesBefore);
+		await().atMost(TIMEOUT).until(() -> consumed("duplicate", "none", "EFT") > duplicatesBefore);
 		assertThat(countByReference(reference)).isEqualTo(1);
 	}
 
 	@Test
-	void sendsMessagesThatCannotBeSavedToTheDeadLetterTopic() throws Exception {
+	void sendsMessagesThatCannotBeSavedToTheTopicsDeadLetterTopic() throws Exception {
 		String badJson = "not json " + uniqueReference();
 		String badClientId = uniqueReference();
-		double invalidJsonBefore = consumed("rejected", "invalid-json");
-		double invalidValuesBefore = consumed("rejected", "invalid-values");
+		double invalidJsonBefore = consumed("rejected", "invalid-json", "DEBIT_ORDER");
+		double invalidValuesBefore = consumed("rejected", "invalid-values", "DEBIT_ORDER");
 
-		send(badJson);
-		send(message(badClientId, 1234567));
+		send("debit-order-transactions", badJson);
+		send("debit-order-transactions", message(badClientId, 1234567));
 
 		List<String> deadLetters = new ArrayList<>();
 		try (Consumer<String, String> consumer = consumerFactory.createConsumer("test-" + UUID.randomUUID(), null)) {
-			consumer.subscribe(List.of(DEAD_LETTER_TOPIC));
+			consumer.subscribe(List.of("debit-order-transactions-dlt"));
 			await().atMost(TIMEOUT).until(() -> {
 				for (ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(500))) {
 					deadLetters.add(record.value());
@@ -89,12 +93,12 @@ class TransactionConsumerTests {
 			});
 		}
 		assertThat(countByReference(badClientId)).isZero();
-		assertThat(consumed("rejected", "invalid-json")).isGreaterThan(invalidJsonBefore);
-		assertThat(consumed("rejected", "invalid-values")).isGreaterThan(invalidValuesBefore);
+		assertThat(consumed("rejected", "invalid-json", "DEBIT_ORDER")).isGreaterThan(invalidJsonBefore);
+		assertThat(consumed("rejected", "invalid-values", "DEBIT_ORDER")).isGreaterThan(invalidValuesBefore);
 	}
 
-	private void send(String payload) throws Exception {
-		kafka.send(TOPIC, payload).get();
+	private void send(String topic, String payload) throws Exception {
+		kafka.send(topic, payload).get();
 	}
 
 	private static String uniqueReference() {
@@ -103,7 +107,7 @@ class TransactionConsumerTests {
 
 	private static String message(String reference, int clientId) {
 		return """
-				{"reference":"%s","clientId":%d,"source":"TEST","amount":150.25,
+				{"reference":"%s","clientId":%d,"source":"SOMETHING-ELSE","amount":150.25,
 				 "transactionDate":"2026-06-01T10:15:30Z","currencyCode":"ZAR","transactionType":"CREDIT"}"""
 			.formatted(reference, clientId);
 	}
@@ -112,8 +116,8 @@ class TransactionConsumerTests {
 		return jdbc.queryForObject("SELECT count(*) FROM transactions WHERE reference = ?", Integer.class, reference);
 	}
 
-	private double consumed(String result, String reason) {
-		return registry.counter("transactions.consumed", "result", result, "reason", reason).count();
+	private double consumed(String result, String reason, String source) {
+		return registry.counter("transactions.consumed", "result", result, "reason", reason, "source", source).count();
 	}
 
 }

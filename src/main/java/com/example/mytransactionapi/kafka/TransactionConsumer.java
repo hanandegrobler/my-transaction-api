@@ -15,6 +15,8 @@ import jakarta.validation.Validator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.support.KafkaHeaders;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -29,25 +31,32 @@ public class TransactionConsumer {
 
 	private final TransactionRepository repository;
 
-	private final Counter saved;
+	private final MeterRegistry registry;
 
-	private final Counter duplicates;
+	private final TransactionTopicProperties topics;
 
 	private final Timer saveTimer;
 
 	public TransactionConsumer(JsonMapper jsonMapper, Validator validator, TransactionRepository repository,
-			MeterRegistry registry) {
+			MeterRegistry registry, TransactionTopicProperties topics) {
 		this.jsonMapper = jsonMapper;
 		this.validator = validator;
 		this.repository = repository;
-		this.saved = registry.counter("transactions.consumed", "result", "saved", "reason", "none");
-		this.duplicates = registry.counter("transactions.consumed", "result", "duplicate", "reason", "none");
+		this.registry = registry;
+		this.topics = topics;
+		// Start each source's counters at zero, so the first message shows up as an increase
+		for (String source : topics.sources()) {
+			consumed("saved", source);
+			consumed("duplicate", source);
+		}
 		this.saveTimer = Timer.builder("transactions.save").description("Time to save a transaction from Kafka")
 			.register(registry);
 	}
 
-	@KafkaListener(topics = "${app.kafka.topic}")
-	public void consume(String payload) {
+	/** Listens to every topic in app.kafka.topics ("__listener" is this bean). */
+	@KafkaListener(topics = "#{__listener.topicNames()}")
+	public void consume(String payload, @Header(KafkaHeaders.RECEIVED_TOPIC) String topic) {
+		String source = topics.sourceOf(topic);
 		TransactionMessage message = jsonMapper.readValue(payload, TransactionMessage.class);
 
 		Set<ConstraintViolation<TransactionMessage>> violations = validator.validate(message);
@@ -55,15 +64,24 @@ public class TransactionConsumer {
 			throw new ConstraintViolationException(violations);
 		}
 
-		int inserted = saveTimer.record(() -> repository.insertIfAbsent(message.reference(), message.clientId(), message.source(),
+		int inserted = saveTimer.record(() -> repository.insertIfAbsent(message.reference(), message.clientId(), source,
 				message.amount(), message.transactionDate(), message.currencyCode(),
 				message.transactionType().name()));
 		if (inserted == 1) {
-			saved.increment();
+			consumed("saved", source).increment();
 		}
 		else {
-			duplicates.increment();
-			log.info("Ignoring duplicate transaction {}", message.reference());
+			consumed("duplicate", source).increment();
+			log.info("Ignoring duplicate transaction {} from {}", message.reference(), source);
 		}
 	}
+
+	public String[] topicNames() {
+		return topics.names().toArray(String[]::new);
+	}
+
+	private Counter consumed(String result, String source) {
+		return registry.counter("transactions.consumed", "result", result, "reason", "none", "source", source);
+	}
+
 }
