@@ -1,10 +1,19 @@
 spring:
   application:
     name: my-transaction-api
+  # Without a chosen profile, the app runs with application-local.yml: TLS with the local certificates and Keycloak
+  profiles:
+    default: local
   # Errors are JSON (RFC 9457 problem details) and say what was wrong with the request
   mvc:
     problemdetails:
       enabled: true
+  # Every request needs a token from this Keycloak realm (issuer-uri, per environment), made for this API (audience)
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          audiences: transactions-api
   jpa:
     hibernate:
       ddl-auto: validate
@@ -95,3 +104,11 @@ logging:
   structured:
     format:
       file: ecs
+
+# Swagger UI's Authorize button logs in through Keycloak (authorization code with PKCE)
+springdoc:
+  swagger-ui:
+    oauth:
+      client-id: transactions-web
+      use-pkce-with-authorization-code-grant: true
+      scopes: openid

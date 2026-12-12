@@ -7,7 +7,7 @@ meta {
 get {
   url: {{baseUrl}}/api/clients/{{clientId}}/transactions?type=debit&category=groceries&sort=amount&direction=desc&size=10
   body: none
-  auth: none
+  auth: inherit
 }
 
 params:query {

@@ -12,6 +12,7 @@ import com.example.mytransactionapi.category.CategoryRepository;
 import com.example.mytransactionapi.category.CategoryRuleDto;
 import com.example.mytransactionapi.category.CategoryRuleRepository;
 import com.example.mytransactionapi.category.MatchType;
+import com.example.mytransactionapi.security.Callers;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -25,6 +26,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.format.annotation.DateTimeFormat.ISO;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -115,9 +117,12 @@ public class TransactionController {
 
     /** One transaction, with the rule that chose its category and why. */
     @GetMapping("/transactions/{id}")
-    public TransactionDetailsDto findById(@PathVariable @Positive Long id) {
+    public TransactionDetailsDto findById(@PathVariable @Positive Long id, Authentication caller) {
         Transaction transaction = repository
                 .findWithCategoryById(id)
+                // Another client's transaction looks the same as a missing one, so customers can't learn which ids
+                // exist
+                .filter(found -> Callers.canRead(caller, found.getClientId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No transaction with id " + id));
         return new TransactionDetailsDto(TransactionDto.from(transaction), categorisation(transaction));
     }

@@ -34,3 +34,6 @@ build/
 
 ### Logs ###
 logs/
+
+# Local TLS certificates and private keys (scripts/generate-certs.sh). Never commit them
+certs/

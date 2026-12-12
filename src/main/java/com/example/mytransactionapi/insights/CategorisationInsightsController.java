@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Min;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.format.annotation.DateTimeFormat.ISO;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -34,6 +35,7 @@ public class CategorisationInsightsController {
      * The merchants of uncategorised transactions in the period, most common first: the rules most worth adding.
      * from and to default to the first of the current month and today.
      */
+    @PreAuthorize("transactions-re")
     @GetMapping("/uncategorised")
     public UncategorisedDto uncategorised(
             @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,

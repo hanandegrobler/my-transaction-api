@@ -1,0 +1,30 @@
+auth {
+  mode: oauth2
+}
+
+auth:oauth2 {
+  grant_type: authorization_code
+  callback_url: https://localhost:8443/swagger-ui/oauth2-redirect.html
+  authorization_url: {{keycloakUrl}}/realms/my-transaction-api/protocol/openid-connect/auth
+  access_token_url: {{keycloakUrl}}/realms/my-transaction-api/protocol/openid-connect/token
+  client_id: transactions-web
+  client_secret:
+  scope: openid
+  pkce: true
+  token_placement: header
+  token_header_prefix: Bearer
+  auto_fetch_token: true
+  auto_refresh_token: true
+}
+
+docs {
+  Every request (except Health) logs in through Keycloak: authorization code with PKCE, client transactions-web.
+  Bruno opens Keycloak's login page the first time. Local test users (username = password):
+
+  - customer1: client 10000001 only
+  - customer2: client 10000002 only
+  - support1: any client
+  - admin1: any client, and the uncategorised report
+
+  To switch user, clear the token in the collection's Auth tab and fetch a new one.
+}
