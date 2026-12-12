@@ -1,14 +1,38 @@
 services:
+  # TLS for every connection from outside the container. Postgres refuses a key file others can read, so the
+  # certificate is copied in with the right owner and permissions before Postgres starts.
   postgres:
     image: 'postgres:19'
+    entrypoint:
+      - bash
+      - -c
+      - >-
+        install -d -o postgres -g postgres -m 700 /etc/postgres-tls &&
+        install -o postgres -g postgres -m 600 /certs/postgres.key /etc/postgres-tls/server.key &&
+        install -o postgres -g postgres -m 644 /certs/postgres.crt /etc/postgres-tls/server.crt &&
+        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_min_protocol_version=TLSv1.2
+        -c ssl_cert_file=/etc/postgres-tls/server.crt -c ssl_key_file=/etc/postgres-tls/server.key
     environment:
       - 'POSTGRES_DB=mydatabase'
       - 'POSTGRES_PASSWORD=secret'
       - 'POSTGRES_USER=myuser'
+    labels:
+      # Spring Boot adds these to the JDBC URL: TLS, and the server certificate must be from the local CA and name
+      # the host (verify-full)
+      org.springframework.boot.jdbc.parameters: 'sslmode=verify-full&sslrootcert=certs/ca.crt'
     ports:
       - '5432'
+    volumes:
+      - './certs/postgres.crt:/certs/postgres.crt:ro'
+      - './certs/postgres.key:/certs/postgres.key:ro'
+      - './postgres/require-tls.sh:/docker-entrypoint-initdb.d/require-tls.sh:ro'
+  # Mutual TLS on both listeners: the broker only accepts clients with a certificate from the local CA (the app and
+  # Kafka UI). The controller listener stays inside the container.
   kafka:
     image: 'apache/kafka:4.4.0'
+    labels:
+      # The app sets the Kafka connection itself (application-local.yml), with its TLS settings
+      org.springframework.boot.ignore: 'true'
     environment:
       - 'KAFKA_HEAP_OPTS=-Xmx384m -Xms128m'
       - 'KAFKA_NODE_ID=1'
@@ -16,7 +40,12 @@ services:
       # HOST is for your machine (the app), INTERNAL is for other containers (Kafka UI)
       - 'KAFKA_LISTENERS=HOST://:9092,INTERNAL://:19092,CONTROLLER://:9093'
       - 'KAFKA_ADVERTISED_LISTENERS=HOST://localhost:9092,INTERNAL://kafka:19092'
-      - 'KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=HOST:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT'
+      - 'KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=HOST:SSL,INTERNAL:SSL,CONTROLLER:PLAINTEXT'
+      - 'KAFKA_SSL_KEYSTORE_TYPE=PEM'
+      - 'KAFKA_SSL_KEYSTORE_LOCATION=/etc/kafka/tls/kafka.pem'
+      - 'KAFKA_SSL_TRUSTSTORE_TYPE=PEM'
+      - 'KAFKA_SSL_TRUSTSTORE_LOCATION=/etc/kafka/tls/ca.crt'
+      - 'KAFKA_SSL_CLIENT_AUTH=required'
       - 'KAFKA_INTER_BROKER_LISTENER_NAME=INTERNAL'
       - 'KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER'
       - 'KAFKA_CONTROLLER_QUORUM_VOTERS=1@kafka:9093'
@@ -26,6 +55,9 @@ services:
       - 'KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0'
     ports:
       - '127.0.0.1:9092:9092'
+    volumes:
+      - './certs/kafka.pem:/etc/kafka/tls/kafka.pem:ro'
+      - './certs/ca.crt:/etc/kafka/tls/ca.crt:ro'
   kafka-ui:
     image: 'kafbat/kafka-ui:v1.5.1'
     depends_on:
@@ -33,9 +65,35 @@ services:
     environment:
       - 'KAFKA_CLUSTERS_0_NAME=local'
       - 'KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka:19092'
+      # Kafka UI connects with its own client certificate
+      - 'KAFKA_CLUSTERS_0_PROPERTIES_SECURITY_PROTOCOL=SSL'
+      - 'KAFKA_CLUSTERS_0_PROPERTIES_SSL_KEYSTORE_TYPE=PEM'
+      - 'KAFKA_CLUSTERS_0_PROPERTIES_SSL_KEYSTORE_LOCATION=/certs/kafka-ui.pem'
+      - 'KAFKA_CLUSTERS_0_PROPERTIES_SSL_TRUSTSTORE_TYPE=PEM'
+      - 'KAFKA_CLUSTERS_0_PROPERTIES_SSL_TRUSTSTORE_LOCATION=/certs/ca.crt'
       - 'JAVA_OPTS=-Xmx256m'
     ports:
       - '127.0.0.1:8091:8080'
+    volumes:
+      - './certs/kafka-ui.pem:/certs/kafka-ui.pem:ro'
+      - './certs/ca.crt:/certs/ca.crt:ro'
+  # Logs people in and issues the tokens the API checks. HTTPS only. The realm (roles, clients, test users) is imported
+  # from keycloak/ on first start. Admin console: https://localhost:8543 (admin / admin).
+  keycloak:
+    image: 'keycloak/keycloak:26.8.2'
+    command: ['start-dev', '--import-realm']
+    environment:
+      - 'KC_BOOTSTRAP_ADMIN_USERNAME=admin'
+      - 'KC_BOOTSTRAP_ADMIN_PASSWORD=admin'
+      - 'KC_HTTP_ENABLED=false'
+      - 'KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls/keycloak.crt'
+      - 'KC_HTTPS_CERTIFICATE_KEY_FILE=/opt/keycloak/conf/tls/keycloak.key'
+    ports:
+      - '127.0.0.1:8543:8443'
+    volumes:
+      - './keycloak:/opt/keycloak/data/import:ro'
+      - './certs/keycloak.crt:/opt/keycloak/conf/tls/keycloak.crt:ro'
+      - './certs/keycloak.key:/opt/keycloak/conf/tls/keycloak.key:ro'
   grafana:
     image: 'grafana/otel-lgtm:0.42.0'
     ports:

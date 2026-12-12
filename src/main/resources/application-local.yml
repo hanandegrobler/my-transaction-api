@@ -1,0 +1,51 @@
+# Local development: the default profile (see application.yml). Every connection uses TLS, with the certificates
+# scripts/generate-certs.sh creates in certs/ (git-ignored). Run that script once before starting the app.
+#
+#   the app          https://localhost:8443   (certs/app.crt)
+#   Keycloak         https://localhost:8543   (compose.yaml)
+#   Postgres         TLS, server certificate checked against the local CA (label in compose.yaml)
+#   Kafka            mutual TLS: the app shows its own client certificate (certs/app-kafka-client.crt)
+
+server:
+  port: 8443
+  ssl:
+    bundle: server
+    enabled-protocols: TLSv1.3,TLSv1.2
+
+spring:
+  ssl:
+    bundle:
+      pem:
+        # The app's HTTPS certificate
+        server:
+          keystore:
+            certificate: file:certs/app.crt
+            private-key: file:certs/app.key
+        # Trusts only certificates from the local CA: Keycloak's
+        local-ca:
+          truststore:
+            certificate: file:certs/ca.crt
+        # The app's Kafka client certificate, and the local CA to check the broker's
+        kafka-client:
+          keystore:
+            certificate: file:certs/app-kafka-client.crt
+            private-key: file:certs/app-kafka-client.key
+          truststore:
+            certificate: file:certs/ca.crt
+  kafka:
+    # Set here, not by Docker Compose support (the kafka service is ignored in compose.yaml), so the TLS settings apply
+    bootstrap-servers: localhost:9092
+    security:
+      protocol: SSL
+    ssl:
+      bundle: kafka-client
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://localhost:8543/realms/my-transaction-api
+
+app:
+  security:
+    # Fetch Keycloak's signing keys over TLS, trusting the local CA
+    issuer-trust-bundle: local-ca
