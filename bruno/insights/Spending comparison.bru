@@ -1,0 +1,24 @@
+meta {
+  name: Spending comparison
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/spending-comparison
+  body: none
+  auth: none
+}
+
+params:query {
+  ~month: 2026-11
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  A month's spending against the month before, per category, biggest change first. Without month: this month so
+  far, against the same days of last month.
+}

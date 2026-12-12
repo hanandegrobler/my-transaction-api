@@ -1,0 +1,24 @@
+meta {
+  name: Monthly
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/monthly?months=12
+  body: none
+  auth: none
+}
+
+params:query {
+  months: 12
+  ~to: 2026-12
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Money in and out per month, up to and including "to" (yyyy-MM, default this month). Empty months have zeros.
+}

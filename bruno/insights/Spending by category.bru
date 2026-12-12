@@ -1,0 +1,25 @@
+meta {
+  name: Spending by category
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/spending-by-category
+  body: none
+  auth: none
+}
+
+params:query {
+  ~from: 2026-12-01
+  ~to: 2026-12-31
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Where the money went: DEBIT transactions per category, biggest first, with each category's share.
+  Without from and to: the current month so far.
+}
