@@ -20,13 +20,8 @@ public class CategoryConfig {
 	 */
 	@Bean
 	@DependsOn("flywayInitializer")
-	CategoryMatcher categoryMatcher(JdbcClient jdbc) {
-		List<CategoryRule> rules = jdbc
-			.sql("SELECT id, category_id, match_type, mcc_from, mcc_to, pattern FROM category_rules")
-			.query((rs, rowNum) -> new CategoryRule(rs.getLong("id"), rs.getInt("category_id"),
-					MatchType.valueOf(rs.getString("match_type")), (Integer) rs.getObject("mcc_from"),
-					(Integer) rs.getObject("mcc_to"), rs.getString("pattern")))
-			.list();
+	CategoryMatcher categoryMatcher(CategoryRuleRepository ruleRepository, JdbcClient jdbc) {
+		List<CategoryRule> rules = ruleRepository.findAll();
 		int uncategorisedId = jdbc.sql("SELECT id FROM categories WHERE code = 'UNCATEGORISED'")
 			.query(Integer.class)
 			.single();

@@ -1,6 +1,10 @@
 spring:
   application:
     name: my-transaction-api
+  # Errors are JSON (RFC 9457 problem details) and say what was wrong with the request
+  mvc:
+    problemdetails:
+      enabled: true
   jpa:
     hibernate:
       ddl-auto: validate
@@ -29,6 +33,12 @@ app:
       pos-transactions: POS
       eft-transactions: EFT
       debit-order-transactions: DEBIT_ORDER
+  api:
+    # Dates in requests (from, to) are whole days in this time zone
+    time-zone: Africa/Johannesburg
+    # Transactions per page when the request doesn't say, and the most a request can ask for
+    default-page-size: 50
+    max-page-size: 200
 
 # --- Observability
 management:

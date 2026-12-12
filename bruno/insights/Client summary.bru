@@ -1,0 +1,24 @@
+meta {
+  name: Client summary
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/summary
+  body: none
+  auth: none
+}
+
+params:query {
+  ~from: 2026-12-01
+  ~to: 2026-12-31
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Money in, money out and counts, per currency. Without from and to: the current month so far.
+}

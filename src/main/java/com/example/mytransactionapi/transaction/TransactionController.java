@@ -1,27 +1,139 @@
 package com.example.mytransactionapi.transaction;
 
-import java.util.List;
+import static com.example.mytransactionapi.api.RequestParams.badRequest;
+import static com.example.mytransactionapi.api.RequestParams.enumValue;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Locale;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
+import com.example.mytransactionapi.api.ApiProperties;
+import com.example.mytransactionapi.api.PageResponse;
+import com.example.mytransactionapi.api.Period;
+import com.example.mytransactionapi.category.Category;
+import com.example.mytransactionapi.category.CategoryMatcher.MatchedBy;
+import com.example.mytransactionapi.category.CategoryRepository;
+import com.example.mytransactionapi.category.CategoryRuleDto;
+import com.example.mytransactionapi.category.CategoryRuleRepository;
+import com.example.mytransactionapi.category.MatchType;
+
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.format.annotation.DateTimeFormat.ISO;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/api/clients/{clientId}/transactions")
+@RequestMapping("/api")
 public class TransactionController {
+
+	/** What the transaction list can be sorted by. Ties are broken by id, so paging is stable. */
+	enum SortBy {
+
+		DATE("transactionDate"), AMOUNT("amount");
+
+		private final String property;
+
+		SortBy(String property) {
+			this.property = property;
+		}
+
+	}
 
 	private final TransactionRepository repository;
 
-	public TransactionController(TransactionRepository repository) {
+	private final CategoryRepository categories;
+
+	private final CategoryRuleRepository rules;
+
+	private final ApiProperties api;
+
+	public TransactionController(TransactionRepository repository, CategoryRepository categories,
+			CategoryRuleRepository rules, ApiProperties api) {
 		this.repository = repository;
+		this.categories = categories;
+		this.rules = rules;
+		this.api = api;
 	}
 
-	@GetMapping
-	public List<TransactionDto> findByClient(@PathVariable @Min(10_000_000) @Max(99_999_999) Integer clientId) {
-		return repository.findByClientIdOrderByTransactionDateDesc(clientId).stream().map(TransactionDto::from).toList();
+	/**
+	 * A client's transactions, one page at a time, newest first unless sort and direction say otherwise. All filters
+	 * are optional and are combined with AND. Dates are whole days in the API's time zone, both inclusive.
+	 */
+	@GetMapping("/clients/{clientId}/transactions")
+	public PageResponse<TransactionDto> findByClient(@PathVariable @Min(10_000_000) @Max(99_999_999) Integer clientId,
+			@RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
+			@RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to,
+			@RequestParam(required = false) String type,
+			@RequestParam(required = false) @Pattern(regexp = "[A-Za-z]{3}") String currency,
+			@RequestParam(required = false) @Size(min = 1, max = 50) String source,
+			@RequestParam(required = false) @Size(min = 1, max = 30) String category,
+			@RequestParam(required = false) @Positive BigDecimal minAmount,
+			@RequestParam(required = false) @Positive BigDecimal maxAmount,
+			@RequestParam(required = false) @Size(min = 2, max = 100) String q,
+			@RequestParam(defaultValue = "0") @Min(0) int page, @RequestParam(required = false) @Min(1) Integer size,
+			@RequestParam(defaultValue = "date") String sort, @RequestParam(defaultValue = "desc") String direction) {
+		Period period = Period.optional(from, to, api.timeZone());
+		if (minAmount != null && maxAmount != null && minAmount.compareTo(maxAmount) > 0) {
+			throw badRequest("'minAmount' must not be more than 'maxAmount'");
+		}
+		int pageSize = (size != null) ? size : api.defaultPageSize();
+		if (pageSize > api.maxPageSize()) {
+			throw badRequest("'size' must be at most " + api.maxPageSize());
+		}
+		TransactionFilter filter = new TransactionFilter(clientId, period.start(), period.end(),
+				enumValue(TransactionType.class, "type", type), upper(currency), upper(source),
+				(category != null) ? categoryId(category) : null, minAmount, maxAmount,
+				(q != null) ? q.strip() : null);
+		Sort.Direction order = enumValue(Sort.Direction.class, "direction", direction);
+		String property = enumValue(SortBy.class, "sort", sort).property;
+		PageRequest pageRequest = PageRequest.of(page, pageSize, Sort.by(order, property, "id"));
+		return PageResponse.of(repository.findAll(TransactionSpecifications.matching(filter), pageRequest),
+				TransactionDto::from);
 	}
+
+	/** One transaction, with the rule that chose its category and why. */
+	@GetMapping("/transactions/{id}")
+	public TransactionDetailsDto findById(@PathVariable @Positive Long id) {
+		Transaction transaction = repository.findWithCategoryById(id)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No transaction with id " + id));
+		return new TransactionDetailsDto(TransactionDto.from(transaction), categorisation(transaction));
+	}
+
+	private CategorisationDto categorisation(Transaction transaction) {
+		CategoryRuleDto rule = (transaction.getCategoryRuleId() != null)
+				? rules.findById(transaction.getCategoryRuleId()).map(CategoryRuleDto::from).orElse(null) : null;
+		if (rule != null) {
+			MatchedBy matchedBy = (rule.matchType() == MatchType.MCC) ? MatchedBy.MCC : MatchedBy.DESCRIPTION;
+			return new CategorisationDto(matchedBy, rule, rule.explanation());
+		}
+		// Deleting a rule sets category_rule_id to null but keeps the category it chose
+		String explanation = "UNCATEGORISED".equals(transaction.getCategory().getCode())
+				? "No category rule matched the description or the merchant category code"
+				: "The rule that chose this category has since been deleted";
+		return new CategorisationDto(MatchedBy.NONE, null, explanation);
+	}
+
+	private int categoryId(String code) {
+		return categories.findByCode(code.strip().toUpperCase(Locale.ROOT))
+			.map(Category::getId)
+			.orElseThrow(() -> badRequest("Unknown category '" + code + "'. GET /api/categories lists them"));
+	}
+
+	private static String upper(String value) {
+		return (value != null) ? value.strip().toUpperCase(Locale.ROOT) : null;
+	}
+
 }

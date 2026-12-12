@@ -5,11 +5,29 @@ meta {
 }
 
 get {
-  url: {{baseUrl}}/api/clients/{{clientId}}/transactions
+  url: {{baseUrl}}/api/clients/{{clientId}}/transactions?page=0&size=50
   body: none
   auth: none
 }
 
+params:query {
+  page: 0
+  size: 50
+}
+
 assert {
   res.status: eq 200
+}
+
+script:post-response {
+  // Remember the newest transaction, for "Get transaction by id"
+  if (res.status === 200 && res.body.items.length > 0) {
+    bru.setVar("transactionId", res.body.items[0].id);
+  }
+}
+
+docs {
+  Optional filters: from, to (yyyy-MM-dd, days in Johannesburg), type (debit or credit), currency, source,
+  category (a code from /api/categories), minAmount, maxAmount, q (text in the description or merchant reference).
+  Sorting: sort (date or amount), direction (desc or asc). Paging: page (from 0), size (up to 200).
 }
