@@ -8,14 +8,21 @@ spring:
     consumer:
       group-id: my-transaction-api
       auto-offset-reset: earliest
+      # Messages arrive in batches of up to this many, and each batch is saved with one statement
+      max-poll-records: 500
     # Trace Kafka messages from producer to listener, and time the listener
     template:
       observation-enabled: true
     listener:
+      type: batch
+      # Consumer threads. Each takes whole partitions, so threads beyond the number of partitions sit idle
+      concurrency: 3
       observation-enabled: true
 
 app:
   kafka:
+    # Partitions per topic (and per -dlt topic). More partitions let more consumer threads work at once.
+    partitions: 3
     # Kafka topics that feed the service: topic name: value saved in transactions.source.
     # Each topic also gets a "-dlt" topic for rejected messages.
     topics:

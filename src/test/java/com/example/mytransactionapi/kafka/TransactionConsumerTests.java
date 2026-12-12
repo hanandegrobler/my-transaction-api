@@ -5,8 +5,11 @@ import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import com.example.mytransactionapi.IntegrationTest;
 
@@ -179,6 +182,82 @@ class TransactionConsumerTests {
 		assertThat(categorised("none")).isGreaterThan(before);
 	}
 
+	@Test
+	void savesTheValidMessagesOfABurstWhenSomeAreInvalid() {
+		List<String> references = IntStream.range(0, 60).mapToObj(i -> uniqueReference()).toList();
+		String badJson = "not json " + uniqueReference();
+		String badClientId = uniqueReference();
+		List<String> burst = new ArrayList<>();
+		burst.add(badJson);
+		for (int i = 0; i < references.size(); i++) {
+			burst.add(message(references.get(i), 30000100 + i));
+			if (i == 30) {
+				burst.add(message(badClientId, 1234567));
+			}
+		}
+
+		sendAll("pos-transactions", burst);
+
+		// Every valid message is saved, whatever happened to the invalid ones next to it
+		await().atMost(TIMEOUT).until(() -> countWhereReferenceIn(references) == references.size());
+		awaitDeadLetters("pos-transactions-dlt", badJson, badClientId);
+		assertThat(countByReference(badClientId)).isZero();
+	}
+
+	@Test
+	void countsRepeatsWithinOneBurstAsDuplicates() {
+		String reference = uniqueReference();
+		double duplicatesBefore = consumed("duplicate", "none", "EFT");
+
+		sendAll("eft-transactions", Collections.nCopies(4, message(reference, 30000010)));
+
+		await().atMost(TIMEOUT).until(() -> consumed("duplicate", "none", "EFT") >= duplicatesBefore + 3);
+		assertThat(countByReference(reference)).isEqualTo(1);
+	}
+
+	/**
+	 * A message can pass validation and still be refused by the database. A NUL character is valid JSON, but Postgres
+	 * can't store it. The refused message is dead-lettered on its own and its neighbours are saved.
+	 */
+	@Test
+	void deadLettersOnlyTheMessageTheDatabaseRefuses() {
+		List<String> references = IntStream.range(0, 20).mapToObj(i -> uniqueReference()).toList();
+		String refused = uniqueReference();
+		List<String> burst = new ArrayList<>();
+		for (int i = 0; i < references.size(); i++) {
+			burst.add(message(references.get(i), 30000200 + i));
+			if (i == 10) {
+				burst.add(message(refused, 30000299, "bad \\u0000 character", null));
+			}
+		}
+
+		sendAll("debit-order-transactions", burst);
+
+		await().atMost(TIMEOUT).until(() -> countWhereReferenceIn(references) == references.size());
+		awaitDeadLetters("debit-order-transactions-dlt", refused);
+		assertThat(countByReference(refused)).isZero();
+	}
+
+	/** Sends without waiting for each message, so they reach the consumer together and form a batch. */
+	private void sendAll(String topic, List<String> payloads) {
+		payloads.forEach(payload -> kafka.send(topic, payload));
+		kafka.flush();
+	}
+
+	/** Waits until each marker appears in a message on the dead-letter topic. */
+	private void awaitDeadLetters(String deadLetterTopic, String... markers) {
+		List<String> deadLetters = new ArrayList<>();
+		try (Consumer<String, String> consumer = consumerFactory.createConsumer("test-" + UUID.randomUUID(), null)) {
+			consumer.subscribe(List.of(deadLetterTopic));
+			await().atMost(TIMEOUT).until(() -> {
+				for (ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(500))) {
+					deadLetters.add(record.value());
+				}
+				return Stream.of(markers).allMatch(marker -> deadLetters.stream().anyMatch(v -> v.contains(marker)));
+			});
+		}
+	}
+
 	private void send(String topic, String payload) throws Exception {
 		kafka.send(topic, payload).get();
 	}
@@ -216,6 +295,11 @@ class TransactionConsumerTests {
 			json.append(",\"mcc\":\"").append(mcc).append("\"");
 		}
 		return json.append("}").toString();
+	}
+
+	private int countWhereReferenceIn(List<String> references) {
+		return jdbc.queryForObject("SELECT count(*) FROM transactions WHERE reference = ANY (?)", Integer.class,
+				(Object) references.toArray(String[]::new));
 	}
 
 	private int countByReference(String reference) {
