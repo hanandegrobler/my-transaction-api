@@ -1,15 +1,16 @@
 package com.example.mytransactionapi.transaction;
 
-import java.math.BigDecimal;
-import java.time.Instant;
-
+import com.example.mytransactionapi.category.Category;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
@@ -19,7 +20,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
-
+import java.math.BigDecimal;
+import java.time.Instant;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -27,110 +29,148 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "transactions")
 public class Transaction {
 
-	@Id
-	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-	@NotBlank
-	@Size(max = 100)
-	@Column(nullable = false, unique = true, length = 100)
-	private String reference;
+    @NotBlank
+    @Size(max = 100)
+    @Column(nullable = false, unique = true, length = 100)
+    private String reference;
 
-	@NotNull
-	@Min(10_000_000)
-	@Max(99_999_999)
-	@Column(name = "client_id", nullable = false)
-	private Integer clientId;
+    @NotNull
+    @Min(10_000_000)
+    @Max(99_999_999)
+    @Column(name = "client_id", nullable = false)
+    private Integer clientId;
 
-	@NotBlank
-	@Size(max = 50)
-	@Column(nullable = false, length = 50)
-	private String source;
+    @NotBlank
+    @Size(max = 50)
+    @Column(nullable = false, length = 50)
+    private String source;
 
-	@NotNull
-	@Positive
-	@Digits(integer = 15, fraction = 4)
-	@Column(nullable = false, precision = 19, scale = 4)
-	private BigDecimal amount;
+    @NotNull
+    @Positive
+    @Digits(integer = 15, fraction = 4)
+    @Column(nullable = false, precision = 19, scale = 4)
+    private BigDecimal amount;
 
-	@NotNull
-	@Column(name = "transaction_date", nullable = false)
-	private Instant transactionDate;
+    @NotNull
+    @Column(name = "transaction_date", nullable = false)
+    private Instant transactionDate;
 
-	@NotNull
-	@Pattern(regexp = "[A-Z]{3}")
-	@JdbcTypeCode(SqlTypes.CHAR)
-	@Column(name = "currency_code", nullable = false, length = 3)
-	private String currencyCode;
+    @NotNull
+    @Pattern(regexp = "[A-Z]{3}")
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "currency_code", nullable = false, length = 3)
+    private String currencyCode;
 
-	@NotNull
-	@Enumerated(EnumType.STRING)
-	@JdbcTypeCode(SqlTypes.VARCHAR)
-	@Column(name = "transaction_type", nullable = false, length = 6)
-	private TransactionType transactionType;
+    @NotNull
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "transaction_type", nullable = false, length = 6)
+    private TransactionType transactionType;
 
-	@Size(max = 255)
-	@Column(length = 255)
-	private String description;
+    @Size(max = 255)
+    @Column(length = 255)
+    private String description;
 
-	@Size(max = 100)
-	@Column(name = "merchant_reference", length = 100)
-	private String merchantReference;
+    @Size(max = 100)
+    @Column(name = "merchant_reference", length = 100)
+    private String merchantReference;
 
-	protected Transaction() {
-	}
+    @Pattern(regexp = "\\d{4}")
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(length = 4)
+    private String mcc;
 
-	public Transaction(String reference, Integer clientId, String source, BigDecimal amount, Instant transactionDate,
-			String currencyCode, TransactionType transactionType, String description,
-			String merchantReference) {
-		this.reference = reference;
-		this.clientId = clientId;
-		this.source = source;
-		this.amount = amount;
-		this.transactionDate = transactionDate;
-		this.currencyCode = currencyCode;
-		this.transactionType = transactionType;
-		this.description = description;
-		this.merchantReference = merchantReference;
-	}
+    @NotNull
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "category_id", nullable = false)
+    private Category category;
 
-	public Long getId() {
-		return id;
-	}
+    /** The category rule that chose the category, or null if no rule matched. */
+    @Column(name = "category_rule_id")
+    private Long categoryRuleId;
 
-	public String getReference() {
-		return reference;
-	}
+    protected Transaction() {}
 
-	public Integer getClientId() {
-		return clientId;
-	}
+    public Transaction(
+            String reference,
+            Integer clientId,
+            String source,
+            BigDecimal amount,
+            Instant transactionDate,
+            String currencyCode,
+            TransactionType transactionType,
+            String description,
+            String merchantReference,
+            String mcc,
+            Category category,
+            Long categoryRuleId) {
+        this.reference = reference;
+        this.clientId = clientId;
+        this.source = source;
+        this.amount = amount;
+        this.transactionDate = transactionDate;
+        this.currencyCode = currencyCode;
+        this.transactionType = transactionType;
+        this.description = description;
+        this.merchantReference = merchantReference;
+        this.mcc = mcc;
+        this.category = category;
+        this.categoryRuleId = categoryRuleId;
+    }
 
-	public String getSource() {
-		return source;
-	}
+    public Long getId() {
+        return id;
+    }
 
-	public BigDecimal getAmount() {
-		return amount;
-	}
+    public String getReference() {
+        return reference;
+    }
 
-	public Instant getTransactionDate() {
-		return transactionDate;
-	}
+    public Integer getClientId() {
+        return clientId;
+    }
 
-	public String getCurrencyCode() {
-		return currencyCode;
-	}
+    public String getSource() {
+        return source;
+    }
 
-	public TransactionType getTransactionType() {
-		return transactionType;
-	}
+    public BigDecimal getAmount() {
+        return amount;
+    }
 
-	public String getDescription() {
-		return description;
-	}
+    public Instant getTransactionDate() {
+        return transactionDate;
+    }
 
-	public String getMerchantReference() {
-		return merchantReference;
-	}
+    public String getCurrencyCode() {
+        return currencyCode;
+    }
+
+    public TransactionType getTransactionType() {
+        return transactionType;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public String getMerchantReference() {
+        return merchantReference;
+    }
+
+    public String getMcc() {
+        return mcc;
+    }
+
+    public Category getCategory() {
+        return category;
+    }
+
+    public Long getCategoryRuleId() {
+        return categoryRuleId;
+    }
 }

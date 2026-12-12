@@ -1,0 +1,31 @@
+meta {
+  name: Search transactions
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/transactions?type=debit&category=groceries&sort=amount&direction=desc&size=10
+  body: none
+  auth: none
+}
+
+params:query {
+  type: debit
+  category: groceries
+  sort: amount
+  direction: desc
+  size: 10
+  ~from: 2026-12-01
+  ~to: 2026-12-31
+  ~q: checkers
+  ~minAmount: 100
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The client's biggest grocery payments. Tick the disabled parameters to try more filters.
+}

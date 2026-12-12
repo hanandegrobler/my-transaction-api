@@ -1,0 +1,25 @@
+meta {
+  name: Top merchants
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/top-merchants?limit=10
+  body: none
+  auth: none
+}
+
+params:query {
+  limit: 10
+  ~from: 2026-12-01
+  ~to: 2026-12-31
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  The merchants the client spent most at, per currency. A merchant is the description without numbers or symbols.
+}

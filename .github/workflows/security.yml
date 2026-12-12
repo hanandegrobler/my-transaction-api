@@ -3,7 +3,7 @@ name: Security
 # The code itself is scanned by SpotBugs + FindSecBugs as part of "mvnw verify" in the CI workflow.
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
   schedule:
     # Every Monday, to catch vulnerabilities published after the last change

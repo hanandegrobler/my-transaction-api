@@ -2,7 +2,6 @@ package com.example.mytransactionapi.observability;
 
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender;
-
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Component;
 
@@ -10,14 +9,14 @@ import org.springframework.stereotype.Component;
 @Component
 class OpenTelemetryLogging implements InitializingBean {
 
-	private final OpenTelemetry openTelemetry;
+    private final OpenTelemetry openTelemetry;
 
-	OpenTelemetryLogging(OpenTelemetry openTelemetry) {
-		this.openTelemetry = openTelemetry;
-	}
+    OpenTelemetryLogging(OpenTelemetry openTelemetry) {
+        this.openTelemetry = openTelemetry;
+    }
 
-	@Override
-	public void afterPropertiesSet() {
-		OpenTelemetryAppender.install(this.openTelemetry);
-	}
+    @Override
+    public void afterPropertiesSet() {
+        OpenTelemetryAppender.install(this.openTelemetry);
+    }
 }

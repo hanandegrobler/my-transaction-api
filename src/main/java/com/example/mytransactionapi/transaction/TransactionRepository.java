@@ -1,30 +1,24 @@
 package com.example.mytransactionapi.transaction;
 
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.List;
-
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
-public interface TransactionRepository extends JpaRepository<Transaction, Long> {
+public interface TransactionRepository extends JpaRepository<Transaction, Long>, JpaSpecificationExecutor<Transaction> {
 
-	List<Transaction> findByClientIdOrderByTransactionDateDesc(Integer clientId);
+    // Both fetch the category in the same query, so a page of transactions doesn't query once per row
 
-	/** Saves the transaction unless one with the same reference exists. Returns 1 if saved, 0 if a duplicate. */
-	@Transactional
-	@Modifying
-	@Query(nativeQuery = true, value = """
-			INSERT INTO transactions (reference, client_id, source, amount, transaction_date, currency_code, transaction_type, description, merchant_reference)
-			VALUES (:reference, :clientId, :source, :amount, :transactionDate, :currencyCode, :transactionType, :description, :merchantReference)
-			ON CONFLICT (reference) DO NOTHING
-			""")
-	int insertIfAbsent(@Param("reference") String reference, @Param("clientId") Integer clientId,
-			@Param("source") String source, @Param("amount") BigDecimal amount,
-			@Param("transactionDate") Instant transactionDate, @Param("currencyCode") String currencyCode,
-			@Param("transactionType") String transactionType, @Param("description") String description,
-			@Param("merchantReference") String merchantReference);
+    @Override
+    @EntityGraph(attributePaths = "category")
+    Page<Transaction> findAll(Specification<Transaction> spec, Pageable pageable);
+
+    @EntityGraph(attributePaths = "category")
+    Optional<Transaction> findWithCategoryById(Long id);
+
+    // New transactions from Kafka are saved by TransactionBatchInserter
+
 }

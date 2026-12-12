@@ -1,0 +1,25 @@
+meta {
+  name: Uncategorised merchants
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/insights/uncategorised?limit=20
+  body: none
+  auth: none
+}
+
+params:query {
+  limit: 20
+  ~from: 2026-12-01
+  ~to: 2026-12-31
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Across all clients: the merchants no category rule matched, most common first. The rules most worth adding.
+}
