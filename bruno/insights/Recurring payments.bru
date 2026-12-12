@@ -1,0 +1,20 @@
+meta {
+  name: Recurring payments
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/recurring
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Payments that repeat about once a month at about the same amount, in the last 6 months. Thresholds are in
+  app.insights.recurring.
+}

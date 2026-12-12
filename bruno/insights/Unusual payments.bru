@@ -1,0 +1,26 @@
+meta {
+  name: Unusual payments
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/unusual
+  body: none
+  auth: none
+}
+
+params:query {
+  ~from: 2026-12-01
+  ~to: 2026-12-31
+  ~limit: 50
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Payments more than 3 times the client's typical amount in the same category. Thresholds are in
+  app.insights.unusual.
+}

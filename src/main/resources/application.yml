@@ -39,6 +39,18 @@ app:
     # Transactions per page when the request doesn't say, and the most a request can ask for
     default-page-size: 50
     max-page-size: 200
+  insights:
+    # GET /recurring: a payment to the same merchant, at about the same amount, about once a month
+    recurring:
+      lookback-months: 6        # how far back to look
+      min-months: 3             # the fewest different months it must appear in
+      amount-tolerance: 0.10    # how far from the typical amount a payment may be (10%)
+      lapsed-after-days: 40     # not seen for this long: no longer active
+    # GET /unusual: a payment far above what the client usually pays in that category
+    unusual:
+      factor: 3                 # more than 3 times the typical (median) amount
+      history-months: 6         # the months that decide the typical amount
+      min-history: 5            # the fewest payments in a category to know what is typical
 
 # --- Observability
 management:
