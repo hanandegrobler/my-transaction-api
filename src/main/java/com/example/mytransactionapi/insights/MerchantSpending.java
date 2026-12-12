@@ -1,9 +1,8 @@
 package com.example.mytransactionapi.insights;
 
+import com.example.mytransactionapi.category.CategoryDto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-
-import com.example.mytransactionapi.category.CategoryDto;
 
 /**
  * What a client spent at one merchant.
@@ -11,6 +10,5 @@ import com.example.mytransactionapi.category.CategoryDto;
  * @param category the category of the latest payment
  * @param average the average payment, to 2 decimals
  */
-public record MerchantSpending(String merchant, CategoryDto category, BigDecimal total, long count, BigDecimal average,
-		LocalDate lastPaid) {
-}
+public record MerchantSpending(
+        String merchant, CategoryDto category, BigDecimal total, long count, BigDecimal average, LocalDate lastPaid) {}

@@ -1,11 +1,9 @@
 package com.example.mytransactionapi.kafka;
 
-import java.util.Collection;
-import java.util.Map;
-
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
-
+import java.util.Collection;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
@@ -19,23 +17,23 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties("app.kafka")
-public record TransactionTopicProperties(@NotEmpty Map<String, String> topics,
-		@DefaultValue("3") @Min(1) int partitions) {
+public record TransactionTopicProperties(
+        @NotEmpty Map<String, String> topics,
+        @DefaultValue("3") @Min(1) int partitions) {
 
-	public Collection<String> names() {
-		return topics.keySet();
-	}
+    public Collection<String> names() {
+        return topics.keySet();
+    }
 
-	public Collection<String> sources() {
-		return topics.values();
-	}
+    public Collection<String> sources() {
+        return topics.values();
+    }
 
-	public String sourceOf(String topic) {
-		String source = topics.get(topic);
-		if (source == null) {
-			throw new IllegalArgumentException("No source configured for topic " + topic);
-		}
-		return source;
-	}
-
+    public String sourceOf(String topic) {
+        String source = topics.get(topic);
+        if (source == null) {
+            throw new IllegalArgumentException("No source configured for topic " + topic);
+        }
+        return source;
+    }
 }

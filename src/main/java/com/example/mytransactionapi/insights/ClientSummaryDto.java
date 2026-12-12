@@ -10,6 +10,5 @@ import java.util.List;
  * @param to the last day, inclusive
  * @param timeZone the time zone the days are in
  */
-public record ClientSummaryDto(int clientId, LocalDate from, LocalDate to, String timeZone,
-		List<CurrencySummary> currencies) {
-}
+public record ClientSummaryDto(
+        int clientId, LocalDate from, LocalDate to, String timeZone, List<CurrencySummary> currencies) {}

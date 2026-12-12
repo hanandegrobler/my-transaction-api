@@ -178,6 +178,57 @@
 					</execution>
 				</executions>
 			</plugin>
+			<!-- Formatting: fails "mvnw verify" when a file isn't formatted. "mvnw spotless:apply" formats them -->
+			<plugin>
+				<groupId>com.diffplug.spotless</groupId>
+				<artifactId>spotless-maven-plugin</artifactId>
+				<version>3.12.0</version>
+				<configuration>
+					<!-- LF everywhere, on Windows too (.gitattributes checks files out the same way) -->
+					<lineEndings>UNIX</lineEndings>
+					<java>
+						<includes>
+							<include>src/main/java/**/*.java</include>
+							<include>src/test/java/**/*.java</include>
+						</includes>
+						<palantirJavaFormat>
+							<version>2.103.0</version>
+						</palantirJavaFormat>
+						<removeUnusedImports/>
+					</java>
+					<!-- Other text files: whitespace and line endings only. The dashboard JSON is written compactly, one
+						 panel per block, which a JSON formatter would spread over four times as many lines. The Flyway
+						 migrations are left out on purpose: changing a migration that has run, even its whitespace,
+						 changes its checksum -->
+					<formats>
+						<format>
+							<includes>
+								<include>pom.xml</include>
+								<include>spotbugs-security.xml</include>
+								<include>compose.yaml</include>
+								<include>README.md</include>
+								<include>.gitignore</include>
+								<include>.gitattributes</include>
+								<include>.github/**/*.yml</include>
+								<include>src/main/resources/*.yml</include>
+								<include>src/main/resources/*.xml</include>
+								<include>bruno/**/*.bru</include>
+								<include>bruno/**/*.json</include>
+								<include>grafana/**/*.json</include>
+							</includes>
+							<trimTrailingWhitespace/>
+							<endWithNewline/>
+						</format>
+					</formats>
+				</configuration>
+				<executions>
+					<execution>
+						<goals>
+							<goal>check</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
 		</plugins>
 	</build>
 

@@ -5,6 +5,4 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @EnableConfigurationProperties(InsightsProperties.class)
-public class InsightsConfig {
-
-}
+public class InsightsConfig {}

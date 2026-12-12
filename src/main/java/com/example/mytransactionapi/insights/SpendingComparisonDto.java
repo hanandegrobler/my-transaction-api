@@ -9,6 +9,10 @@ import java.util.List;
  * @param previousPeriod the days counted in the month before: the same days of the month, so a month so far is
  * compared with the same part of the previous month
  */
-public record SpendingComparisonDto(int clientId, YearMonth month, String timeZone, DateRange thisPeriod,
-		DateRange previousPeriod, List<CurrencyComparison> currencies) {
-}
+public record SpendingComparisonDto(
+        int clientId,
+        YearMonth month,
+        String timeZone,
+        DateRange thisPeriod,
+        DateRange previousPeriod,
+        List<CurrencyComparison> currencies) {}

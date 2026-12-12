@@ -8,6 +8,10 @@ import java.math.BigDecimal;
  * @param changePercent the change as a percentage of the previous period, to 1 decimal, or null if nothing was spent
  * then
  */
-public record CategoryChange(String code, String name, BigDecimal thisPeriod, BigDecimal previousPeriod,
-		BigDecimal change, BigDecimal changePercent) {
-}
+public record CategoryChange(
+        String code,
+        String name,
+        BigDecimal thisPeriod,
+        BigDecimal previousPeriod,
+        BigDecimal change,
+        BigDecimal changePercent) {}

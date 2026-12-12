@@ -1,11 +1,9 @@
 package com.example.mytransactionapi.api;
 
-import java.time.ZoneId;
-
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
-
+import java.time.ZoneId;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
@@ -19,6 +17,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties("app.api")
-public record ApiProperties(@NotNull @DefaultValue("Africa/Johannesburg") ZoneId timeZone,
-		@Min(1) @DefaultValue("50") int defaultPageSize, @Min(1) @Max(1000) @DefaultValue("200") int maxPageSize) {
-}
+public record ApiProperties(
+        @NotNull @DefaultValue("Africa/Johannesburg") ZoneId timeZone,
+        @Min(1) @DefaultValue("50") int defaultPageSize,
+        @Min(1) @Max(1000) @DefaultValue("200") int maxPageSize) {}

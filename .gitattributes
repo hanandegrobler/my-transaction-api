@@ -1,2 +1,10 @@
-/mvnw text eol=lf
+# LF line endings in the repository and in every checkout, Windows included, so files match what Spotless writes.
+# Without this, Git on Windows (core.autocrlf) checks text files out with CRLF.
+* text=auto eol=lf
+
+# Windows scripts need CRLF
 *.cmd text eol=crlf
+
+# Binary files: never convert
+*.jar binary
+*.png binary

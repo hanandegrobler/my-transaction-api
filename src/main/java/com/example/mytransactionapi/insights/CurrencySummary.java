@@ -9,7 +9,14 @@ import java.math.BigDecimal;
  * @param largestMoneyOut the largest DEBIT amount, or null if there were none
  * @param uncategorisedCount how many transactions no category rule matched
  */
-public record CurrencySummary(String currency, BigDecimal moneyIn, BigDecimal moneyOut, BigDecimal net,
-		long transactionCount, long moneyInCount, long moneyOutCount, BigDecimal averageMoneyOut,
-		BigDecimal largestMoneyOut, long uncategorisedCount) {
-}
+public record CurrencySummary(
+        String currency,
+        BigDecimal moneyIn,
+        BigDecimal moneyOut,
+        BigDecimal net,
+        long transactionCount,
+        long moneyInCount,
+        long moneyOutCount,
+        BigDecimal averageMoneyOut,
+        BigDecimal largestMoneyOut,
+        long uncategorisedCount) {}

@@ -9,5 +9,4 @@ import com.example.mytransactionapi.category.CategoryRuleDto;
  * @param rule the rule that matched, or null
  * @param explanation the reason in words
  */
-public record CategorisationDto(MatchedBy matchedBy, CategoryRuleDto rule, String explanation) {
-}
+public record CategorisationDto(MatchedBy matchedBy, CategoryRuleDto rule, String explanation) {}

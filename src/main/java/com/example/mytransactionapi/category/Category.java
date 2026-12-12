@@ -11,29 +11,27 @@ import jakarta.persistence.Table;
 @Table(name = "categories")
 public class Category {
 
-	@Id
-	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Integer id;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Integer id;
 
-	@Column(nullable = false, unique = true, length = 30)
-	private String code;
+    @Column(nullable = false, unique = true, length = 30)
+    private String code;
 
-	@Column(nullable = false, length = 50)
-	private String name;
+    @Column(nullable = false, length = 50)
+    private String name;
 
-	protected Category() {
-	}
+    protected Category() {}
 
-	public Integer getId() {
-		return id;
-	}
+    public Integer getId() {
+        return id;
+    }
 
-	public String getCode() {
-		return code;
-	}
+    public String getCode() {
+        return code;
+    }
 
-	public String getName() {
-		return name;
-	}
-
+    public String getName() {
+        return name;
+    }
 }

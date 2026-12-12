@@ -10,6 +10,5 @@ import java.util.List;
  * @param clientCount how many different clients have it
  * @param mccs the merchant category codes it came with, up to 5
  */
-public record UncategorisedDescription(String merchant, String example, long count, long clientCount,
-		List<String> mccs, LocalDate lastSeen) {
-}
+public record UncategorisedDescription(
+        String merchant, String example, long count, long clientCount, List<String> mccs, LocalDate lastSeen) {}

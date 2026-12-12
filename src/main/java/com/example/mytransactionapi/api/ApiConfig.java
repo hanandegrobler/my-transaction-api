@@ -5,6 +5,4 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @EnableConfigurationProperties(ApiProperties.class)
-public class ApiConfig {
-
-}
+public class ApiConfig {}

@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.mytransactionapi.IntegrationTest;
-
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
@@ -14,17 +13,16 @@ import org.springframework.test.web.servlet.MockMvc;
 @IntegrationTest
 class CategoryControllerTests {
 
-	@Autowired
-	MockMvc mvc;
+    @Autowired
+    MockMvc mvc;
 
-	@Test
-	void listsTheCategoriesByName() throws Exception {
-		mvc.perform(get("/api/categories"))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$[0].name").value("Cash withdrawals"))
-			.andExpect(jsonPath("$[*].code").value(hasItem("GROCERIES")))
-			.andExpect(jsonPath("$[*].code").value(hasItem("UNCATEGORISED")))
-			.andExpect(jsonPath("$[?(@.code == 'GROCERIES')].name").value(hasItem("Groceries")));
-	}
-
+    @Test
+    void listsTheCategoriesByName() throws Exception {
+        mvc.perform(get("/api/categories"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Cash withdrawals"))
+                .andExpect(jsonPath("$[*].code").value(hasItem("GROCERIES")))
+                .andExpect(jsonPath("$[*].code").value(hasItem("UNCATEGORISED")))
+                .andExpect(jsonPath("$[?(@.code == 'GROCERIES')].name").value(hasItem("Groceries")));
+    }
 }

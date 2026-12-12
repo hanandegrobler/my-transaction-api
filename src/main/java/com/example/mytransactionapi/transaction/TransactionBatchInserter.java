@@ -8,7 +8,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
-
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class TransactionBatchInserter {
 
-	private static final String INSERT = """
+    private static final String INSERT = """
 			INSERT INTO transactions (reference, client_id, source, amount, transaction_date, currency_code,
 			                          transaction_type, description, merchant_reference, mcc, category_id,
 			                          category_rule_id)
@@ -40,49 +39,53 @@ public class TransactionBatchInserter {
 			RETURNING reference
 			""";
 
-	private final JdbcTemplate jdbc;
+    private final JdbcTemplate jdbc;
 
-	public TransactionBatchInserter(JdbcTemplate jdbc) {
-		this.jdbc = jdbc;
-	}
+    public TransactionBatchInserter(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
 
-	/**
-	 * Saves the transactions in one commit, all or nothing.
-	 * @return the references that were saved. A transaction missing from it already existed.
-	 */
-	@Transactional
-	public Set<String> insertAll(List<NewTransaction> transactions) {
-		if (transactions.isEmpty()) {
-			return Set.of();
-		}
-		return new HashSet<>(jdbc.query(connection -> {
-			PreparedStatement statement = connection.prepareStatement(INSERT);
-			int column = 1;
-			statement.setArray(column++, column(connection, transactions, NewTransaction::reference));
-			statement.setArray(column++, column(connection, transactions, NewTransaction::clientId));
-			statement.setArray(column++, column(connection, transactions, NewTransaction::source));
-			statement.setArray(column++, column(connection, transactions, t -> t.amount().toPlainString()));
-			statement.setArray(column++, column(connection, transactions, NewTransaction::transactionDate));
-			statement.setArray(column++, column(connection, transactions, NewTransaction::currencyCode));
-			statement.setArray(column++, column(connection, transactions, NewTransaction::transactionType));
-			statement.setArray(column++, column(connection, transactions, NewTransaction::description));
-			statement.setArray(column++, column(connection, transactions, NewTransaction::merchantReference));
-			statement.setArray(column++, column(connection, transactions, NewTransaction::mcc));
-			statement.setArray(column++, column(connection, transactions, NewTransaction::categoryId));
-			statement.setArray(column, column(connection, transactions, NewTransaction::categoryRuleId));
-			return statement;
-		}, (resultSet, rowNum) -> resultSet.getString(1)));
-	}
+    /**
+     * Saves the transactions in one commit, all or nothing.
+     * @return the references that were saved. A transaction missing from it already existed.
+     */
+    @Transactional
+    public Set<String> insertAll(List<NewTransaction> transactions) {
+        if (transactions.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.query(
+                connection -> {
+                    PreparedStatement statement = connection.prepareStatement(INSERT);
+                    int column = 1;
+                    statement.setArray(column++, column(connection, transactions, NewTransaction::reference));
+                    statement.setArray(column++, column(connection, transactions, NewTransaction::clientId));
+                    statement.setArray(column++, column(connection, transactions, NewTransaction::source));
+                    statement.setArray(
+                            column++,
+                            column(connection, transactions, t -> t.amount().toPlainString()));
+                    statement.setArray(column++, column(connection, transactions, NewTransaction::transactionDate));
+                    statement.setArray(column++, column(connection, transactions, NewTransaction::currencyCode));
+                    statement.setArray(column++, column(connection, transactions, NewTransaction::transactionType));
+                    statement.setArray(column++, column(connection, transactions, NewTransaction::description));
+                    statement.setArray(column++, column(connection, transactions, NewTransaction::merchantReference));
+                    statement.setArray(column++, column(connection, transactions, NewTransaction::mcc));
+                    statement.setArray(column++, column(connection, transactions, NewTransaction::categoryId));
+                    statement.setArray(column, column(connection, transactions, NewTransaction::categoryRuleId));
+                    return statement;
+                },
+                (resultSet, rowNum) -> resultSet.getString(1)));
+    }
 
-	/** One column of the batch as a text array. A null value stays null. */
-	private static Array column(Connection connection, List<NewTransaction> transactions,
-			Function<NewTransaction, Object> value) throws SQLException {
-		String[] values = new String[transactions.size()];
-		for (int i = 0; i < values.length; i++) {
-			Object cell = value.apply(transactions.get(i));
-			values[i] = (cell == null) ? null : cell.toString();
-		}
-		return connection.createArrayOf("text", values);
-	}
-
+    /** One column of the batch as a text array. A null value stays null. */
+    private static Array column(
+            Connection connection, List<NewTransaction> transactions, Function<NewTransaction, Object> value)
+            throws SQLException {
+        String[] values = new String[transactions.size()];
+        for (int i = 0; i < values.length; i++) {
+            Object cell = value.apply(transactions.get(i));
+            values[i] = (cell == null) ? null : cell.toString();
+        }
+        return connection.createArrayOf("text", values);
+    }
 }

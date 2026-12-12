@@ -8,6 +8,5 @@ import java.util.List;
  * @param averageMoneyIn money in per month, over all the months asked for, to 2 decimals
  * @param averageMoneyOut money out per month, over all the months asked for, to 2 decimals
  */
-public record CurrencyMonths(String currency, BigDecimal averageMoneyIn, BigDecimal averageMoneyOut,
-		List<MonthTotals> months) {
-}
+public record CurrencyMonths(
+        String currency, BigDecimal averageMoneyIn, BigDecimal averageMoneyOut, List<MonthTotals> months) {}
