@@ -1,0 +1,6 @@
+# Commits that only reformat code. "git blame" and GitHub's blame view skip them, so each line still shows the commit
+# that really changed it. Locally, turn it on once with:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format the code with Spotless and Palantir Java Format
+8803a32ef07d75ec67b15d2f1552438a63595205
