@@ -95,9 +95,13 @@ class KeycloakLoginTests {
         String token = logIn("support1", "support1");
         call("/api/clients/10000002/summary", token).andExpect(status().isOk());
 
-        // Change one character of the signature
-        char last = token.charAt(token.length() - 1);
-        String tampered = token.substring(0, token.length() - 1) + (last == 'A' ? 'B' : 'A');
+        // Flip one bit of the signature's first byte. (Changing the token's last character isn't enough: in base64url
+        // its low bits can be padding the decoder ignores, leaving the signature, and so the token, still valid.)
+        int dot = token.lastIndexOf('.');
+        byte[] signature = Base64.getUrlDecoder().decode(token.substring(dot + 1));
+        signature[0] ^= 1;
+        String tampered = token.substring(0, dot + 1)
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(signature);
         call("/api/clients/10000002/summary", tampered).andExpect(status().isUnauthorized());
     }
 
