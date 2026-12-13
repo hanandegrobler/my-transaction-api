@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>my-transaction-api — what a customer sees</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f5f6f8;
+    --surface-1: #ffffff;
+    --surface-2: #f0f2f5;
+    --border: #e2e5ea;
+    --text-primary: #191919;
+    --text-secondary: #5f6368;
+    --grid: #eceef1;
+    --accent: #1b64be;
+    --series-1: #257de0; /* money in, and spending */
+    --series-2: #f47230; /* money out */
+    --code-bg: #0f1720;
+    --code-text: #d7e0ea;
+    --code-key: #8cc8ff;
+    --code-str: #a8e0a0;
+    --code-num: #ffcf8a;
+    --flag-bg: #fff4e5;
+    --flag-border: #f2a600;
+    --deny-bg: #fdecec;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #111214;
+      --surface-1: #191919;
+      --surface-2: #222326;
+      --border: #2e3033;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --grid: #2a2c2f;
+      --accent: #6aabf1;
+      --series-1: #338ced;
+      --series-2: #e76624;
+      --code-bg: #0b0f14;
+      --flag-bg: #2b2210;
+      --flag-border: #d28e05;
+      --deny-bg: #2c1818;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--page);
+    color: var(--text-primary);
+  }
+  header.top {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 12px 24px;
+    background: var(--surface-1);
+    border-bottom: 1px solid var(--border);
+  }
+  header.top h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  header.top .who {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--text-secondary);
+  }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--accent); color: #fff; font-weight: 700; font-size: 13px;
+  }
+  .spacer { flex: 1; }
+  .switch { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; user-select: none; }
+  .switch input { width: 34px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+  .intro {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px 24px; box-shadow: var(--shadow);
+  }
+  .intro h2 { margin: 0 0 6px; font-size: 20px; }
+  .intro p { margin: 0 0 12px; color: var(--text-secondary); max-width: 80ch; }
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 8px; }
+  .flow .step { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; font-size: 13px; }
+  .flow .step b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .flow .step code { font-size: 12px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 20px; box-shadow: var(--shadow); min-width: 0;
+  }
+  .card h3 { margin: 0; font-size: 16px; }
+  .card .sub { margin: 2px 0 14px; font-size: 13px; color: var(--text-secondary); }
+  .card-head { display: flex; align-items: flex-start; gap: 12px; }
+  .card-head > div:first-child { flex: 1; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button {
+    border: 0; background: transparent; color: var(--text-secondary);
+    padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+
+  /* Unusual payment banner */
+  .flag {
+    display: flex; gap: 14px; align-items: flex-start;
+    background: var(--flag-bg); border: 1px solid var(--flag-border); border-radius: 12px; padding: 16px 20px;
+  }
+  .flag .icon { font-size: 22px; line-height: 1; }
+  .flag h3 { margin: 0 0 2px; font-size: 16px; }
+  .flag p { margin: 0; font-size: 14px; }
+  .flag .actions { margin-top: 10px; display: flex; gap: 8px; }
+  .btn {
+    border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+    border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* Stat tiles */
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .tile { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; }
+  .tile .label { font-size: 12px; color: var(--text-secondary); }
+  .tile .value { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .tile .note { font-size: 12px; color: var(--text-secondary); }
+  .tile .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
+
+  /* Category bars (one series: one colour) */
+  .bars { display: grid; gap: 8px; }
+  .bar-row { display: grid; grid-template-columns: 130px 1fr 150px; align-items: center; gap: 10px; font-size: 13px; }
+  .bar-row .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-track { position: relative; height: 12px; }
+  .bar {
+    height: 12px; border-radius: 0 4px 4px 0; background: var(--series-1);
+    min-width: 2px;
+  }
+  .bar-row .amount { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar-row .amount span { color: var(--text-secondary); margin-left: 6px; }
+  .bar-row:hover .bar { filter: brightness(1.12); }
+  .bar-row { cursor: default; border-radius: 6px; padding: 2px 4px; }
+  .bar-row:hover { background: var(--surface-2); }
+
+  /* Comparison table */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 7px 6px; text-align: left; border-bottom: 1px solid var(--grid); }
+  th { font-weight: 600; color: var(--text-secondary); font-size: 12px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.total td { font-weight: 650; border-bottom: 0; }
+  .chg { white-space: nowrap; }
+
+  /* Monthly chart */
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .chart-wrap { position: relative; }
+  svg.monthly { width: 100%; height: 260px; display: block; overflow: visible; }
+  svg.monthly .gridline { stroke: var(--grid); stroke-width: 1; }
+  svg.monthly .axis-label { fill: var(--text-secondary); font-size: 11px; }
+  svg.monthly .in { fill: var(--series-1); }
+  svg.monthly .out { fill: var(--series-2); }
+  svg.monthly .hit { fill: transparent; cursor: default; }
+  svg.monthly .hit:hover, svg.monthly .hit.active { fill: var(--text-primary); fill-opacity: .05; }
+  .tooltip {
+    position: absolute; pointer-events: none; z-index: 3;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.14); padding: 8px 10px; font-size: 12px; min-width: 160px;
+    opacity: 0; transition: opacity .08s;
+  }
+  .tooltip.show { opacity: 1; }
+  .tooltip b { display: block; margin-bottom: 4px; font-size: 12px; }
+  .tooltip .row { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+  .tooltip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+
+  /* Lists */
+  .list { display: grid; gap: 2px; }
+  .item { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 6px; border-bottom: 1px solid var(--grid); font-size: 14px; }
+  .item:last-child { border-bottom: 0; }
+  .item .main { font-weight: 550; }
+  .item .meta { grid-column: 1; font-size: 12px; color: var(--text-secondary); }
+  .item .amt { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .item .amt-sub { grid-column: 2; text-align: right; font-size: 12px; color: var(--text-secondary); }
+  .pill {
+    display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px;
+    background: var(--surface-2); color: var(--text-secondary); margin-left: 6px; font-weight: 500;
+  }
+  .rec-total { font-size: 13px; color: var(--text-secondary); margin: -6px 0 8px; }
+  .rec-total b { color: var(--text-primary); }
+
+  /* Transactions */
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .filters input, .filters select {
+    font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  }
+  .filters input { flex: 1; min-width: 180px; }
+  .tx-table tbody tr { cursor: pointer; }
+  .tx-table tbody tr:hover { background: var(--surface-2); }
+  .tx-table td.desc { max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .credit { font-weight: 600; }
+  .src { font-size: 11px; color: var(--text-secondary); }
+  .empty { padding: 18px; text-align: center; color: var(--text-secondary); font-size: 13px; }
+
+  /* Details drawer */
+  .drawer-back { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; z-index: 20; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100%); z-index: 21;
+    background: var(--surface-1); border-left: 1px solid var(--border);
+    transform: translateX(100%); transition: transform .18s ease; overflow-y: auto; padding: 20px 22px;
+  }
+  .drawer.open { transform: none; }
+  .drawer-back.open { display: block; }
+  .drawer h3 { margin: 0 0 2px; font-size: 18px; }
+  .drawer .big { font-size: 28px; font-weight: 700; margin: 10px 0 4px; font-variant-numeric: tabular-nums; }
+  .kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; font-size: 13px; margin: 14px 0; }
+  .kv dt { color: var(--text-secondary); }
+  .kv dd { margin: 0; }
+  .why { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+  .why b { display: block; margin-bottom: 4px; }
+
+  /* What the customer can't do */
+  .deny { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .deny .case { background: var(--deny-bg); border-radius: 10px; padding: 12px 14px; font-size: 13px; }
+  .deny .case code { font-size: 12px; word-break: break-all; }
+  .deny .status { font-weight: 700; margin: 6px 0 2px; }
+
+  /* API panels */
+  .api { display: none; margin-top: 14px; border-top: 1px dashed var(--border); padding-top: 12px; }
+  body.show-api .api { display: block; }
+  .api .req { font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; }
+  .api .req .verb { font-weight: 700; color: var(--accent); margin-right: 6px; }
+  .api .hdr { font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--text-secondary); }
+  .api .rule { font-size: 12px; color: var(--text-secondary); margin: 4px 0 8px; }
+  pre.json {
+    background: var(--code-bg); color: var(--code-text); border-radius: 8px; padding: 12px 14px;
+    font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; overflow: auto; max-height: 320px; margin: 0;
+  }
+  pre.json .k { color: var(--code-key); }
+  pre.json .s { color: var(--code-str); }
+  pre.json .n { color: var(--code-num); }
+  code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  footer { max-width: 1180px; margin: 0 auto; padding: 0 24px 32px; font-size: 12px; color: var(--text-secondary); }
+
+  @media (max-width: 900px) {
+    .grid-2, .flow, .deny { grid-template-columns: 1fr; }
+    .tiles { grid-template-columns: 1fr 1fr; }
+    .bar-row { grid-template-columns: 100px 1fr 120px; }
+  }
+  @media (forced-colors: active) {
+    .bar, svg.monthly .in, svg.monthly .out { forced-color-adjust: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>my-transaction-api · customer view</h1>
+  <div class="who"><span class="avatar">C1</span> Signed in as <b>customer1</b> · client 10000001 · role <code>customer</code></div>
+  <div class="spacer"></div>
+  <label class="switch"><input type="checkbox" id="apiToggle"> Show the API calls behind each part</label>
+</header>
+
+<main>
+  <section class="intro">
+    <h2>How a banking app could use this API</h2>
+    <p>
+      A mock of a customer's "My money" screen, built only from this API's endpoints. Every number on the page is
+      worked out from the sample transactions below, the way the API would. Switch on <b>Show the API calls</b> to see
+      the request each part makes and the JSON it gets back. The data is invented; today is 13 December 2026.
+    </p>
+    <div class="flow">
+      <div class="step"><b>1. Sign in</b>The app sends the customer to Keycloak's login page (authorization code with PKCE).</div>
+      <div class="step"><b>2. Get a token</b>Keycloak returns a token with role <code>customer</code> and <code>client_number: 10000001</code>.</div>
+      <div class="step"><b>3. Call the API</b>Each request carries <code>Authorization: Bearer &lt;token&gt;</code> over HTTPS (port 8443).</div>
+      <div class="step"><b>4. Only their data</b>The API checks the token on every call: this customer can read client 10000001 and nothing else.</div>
+    </div>
+  </section>
+
+  <section class="flag" id="unusual"></section>
+
+  <section class="card" id="summary"></section>
+
+  <div class="grid-2">
+    <section class="card" id="byCategory"></section>
+    <section class="card" id="comparison"></section>
+  </div>
+
+  <section class="card" id="monthly"></section>
+
+  <div class="grid-2">
+    <section class="card" id="merchants"></section>
+    <section class="card" id="recurring"></section>
+  </div>
+
+  <section class="card" id="transactions"></section>
+
+  <section class="card" id="denied"></section>
+</main>
+
+<footer>
+  Static demo for <code>my-transaction-api</code>. Sample data only; nothing here calls a real server. Field names and
+  rules match the API: <code>/api/clients/{clientId}/…</code> for one client's data, <code>/api/transactions/{id}</code>
+  for one transaction. Amounts are ZAR; days are in Africa/Johannesburg.
+</footer>
+
+<div class="drawer-back" id="drawerBack"></div>
+<aside class="drawer" id="drawer" aria-hidden="true"></aside>
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// ---------------------------------------------------------------------------------------------------------------
+// Sample data. Everything the page shows is worked out from these, the way the API works it out from the database.
+// ---------------------------------------------------------------------------------------------------------------
+const CLIENT = 10000001;
+const TODAY = "2026-12-13";
+const ZONE = "Africa/Johannesburg";
+const PERIOD = { from: "2026-12-01", to: TODAY };
+
+const CATEGORIES = {
+  GROCERIES: "Groceries", FUEL: "Fuel", TRANSPORT: "Transport", EATING_OUT: "Eating out", SHOPPING: "Shopping",
+  UTILITIES: "Utilities", HEALTH: "Health", ENTERTAINMENT: "Entertainment", TRAVEL: "Travel",
+  INSURANCE: "Insurance", INCOME: "Income", CASH_WITHDRAWALS: "Cash withdrawals", UNCATEGORISED: "Uncategorised",
+};
+
+// The rules that categorised them: [id, category, matchType, pattern, mccFrom, mccTo]. Patterns are the seeded ones; ids are illustrative
+const RULES = {
+  CHECKERS: [1, "GROCERIES", "DESCRIPTION_STARTS_WITH", "CHECKERS"],
+  PICKNPAY: [3, "GROCERIES", "DESCRIPTION_STARTS_WITH", "PICK N PAY"],
+  WOOLIES: [5, "GROCERIES", "DESCRIPTION_CONTAINS", "WOOLWORTHS FOOD"],
+  ENGEN: [6, "FUEL", "DESCRIPTION_STARTS_WITH", "ENGEN"],
+  SASOL: [7, "FUEL", "DESCRIPTION_STARTS_WITH", "SASOL"],
+  UBER: [10, "TRANSPORT", "DESCRIPTION_STARTS_WITH", "UBER"],
+  GAUTRAIN: [12, "TRANSPORT", "DESCRIPTION_CONTAINS", "GAUTRAIN"],
+  MRD: [15, "EATING_OUT", "DESCRIPTION_CONTAINS", "MR D FOOD"],
+  KFC: [16, "EATING_OUT", "DESCRIPTION_STARTS_WITH", "KFC"],
+  NANDO: [17, "EATING_OUT", "DESCRIPTION_STARTS_WITH", "NANDO"],
+  TAKEALOT: [23, "SHOPPING", "DESCRIPTION_CONTAINS", "TAKEALOT"],
+  TRUWORTHS: [26, "SHOPPING", "DESCRIPTION_STARTS_WITH", "TRUWORTHS"],
+  ESKOM: [27, "UTILITIES", "DESCRIPTION_CONTAINS", "ESKOM"],
+  CITYOF: [28, "UTILITIES", "DESCRIPTION_STARTS_WITH", "CITY OF"],
+  VODACOM: [30, "UTILITIES", "DESCRIPTION_STARTS_WITH", "VODACOM"],
+  CLICKS: [33, "HEALTH", "DESCRIPTION_STARTS_WITH", "CLICKS"],
+  NETFLIX: [35, "ENTERTAINMENT", "DESCRIPTION_CONTAINS", "NETFLIX"],
+  SPOTIFY: [37, "ENTERTAINMENT", "DESCRIPTION_CONTAINS", "SPOTIFY"],
+  DISCOVERY: [39, "INSURANCE", "DESCRIPTION_STARTS_WITH", "DISCOVERY"],
+  OLDMUTUAL: [40, "INSURANCE", "DESCRIPTION_STARTS_WITH", "OLD MUTUAL"],
+  SALARY: [45, "INCOME", "DESCRIPTION_CONTAINS", "SALARY"],
+  MCC_5814: [81, "EATING_OUT", "MCC", null, 5814, 5814],
+  MCC_5815: [96, "ENTERTAINMENT", "MCC", null, 5815, 5818],
+};
+
+// [date, time, source, type, amount, description, mcc, rule key or null]
+const RAW = [
+  ["2026-12-01", "06:02", "EFT", "CREDIT", 32500.00, "SALARY ACME HOLDINGS", null, "SALARY"],
+  ["2026-12-01", "07:30", "DEBIT_ORDER", "DEBIT", 3840.00, "DISCOVERY HEALTH MEDICAL AID", null, "DISCOVERY"],
+  ["2026-12-01", "07:31", "DEBIT_ORDER", "DEBIT", 612.50, "OLD MUTUAL LIFE COVER", null, "OLDMUTUAL"],
+  ["2026-12-01", "07:45", "DEBIT_ORDER", "DEBIT", 799.00, "VODACOM CONTRACT 0821234567", null, "VODACOM"],
+  ["2026-12-02", "17:48", "POS", "DEBIT", 1284.37, "CHECKERS SANDTON 2231", "5411", "CHECKERS"],
+  ["2026-12-02", "18:20", "POS", "DEBIT", 950.00, "ENGEN RIVONIA", "5541", "ENGEN"],
+  ["2026-12-03", "08:12", "POS", "DEBIT", 142.80, "UBER *TRIP HELP.UBER.COM", "4121", "UBER"],
+  ["2026-12-03", "09:00", "DEBIT_ORDER", "DEBIT", 199.00, "NETFLIX.COM", "4899", "NETFLIX"],
+  ["2026-12-04", "12:35", "POS", "DEBIT", 642.15, "WOOLWORTHS FOOD ROSEBANK", "5411", "WOOLIES"],
+  ["2026-12-04", "13:10", "POS", "DEBIT", 58.00, "VIDA E CAFFE ROSEBANK", "5814", "MCC_5814"],
+  ["2026-12-05", "08:00", "DEBIT_ORDER", "DEBIT", 2315.60, "CITY OF JOHANNESBURG RATES", null, "CITYOF"],
+  ["2026-12-05", "19:42", "POS", "DEBIT", 386.00, "NANDOS MELROSE", "5812", "NANDO"],
+  ["2026-12-06", "10:15", "POS", "DEBIT", 912.40, "PICK N PAY HYDE PARK", "5411", "PICKNPAY"],
+  ["2026-12-06", "21:03", "POS", "DEBIT", 1899.00, "TAKEALOT.COM", "5311", "TAKEALOT"],
+  ["2026-12-07", "18:55", "POS", "DEBIT", 268.50, "MR D FOOD *ORDER 88213", "5814", "MRD"],
+  ["2026-12-07", "09:00", "DEBIT_ORDER", "DEBIT", 79.99, "SPOTIFY PREMIUM", "5815", "SPOTIFY"],
+  ["2026-12-08", "11:20", "POS", "DEBIT", 324.95, "CLICKS MELROSE ARCH", "5912", "CLICKS"],
+  ["2026-12-08", "16:05", "POS", "DEBIT", 1020.00, "SASOL WILLIAM NICOL", "5541", "SASOL"],
+  ["2026-12-09", "07:50", "EFT", "DEBIT", 500.00, "ESKOM PREPAID 04123391", null, "ESKOM"],
+  ["2026-12-09", "18:12", "POS", "DEBIT", 1036.82, "CHECKERS SANDTON 2231", "5411", "CHECKERS"],
+  ["2026-12-10", "13:02", "POS", "DEBIT", 154.90, "KFC GREENSIDE", "5814", "KFC"],
+  ["2026-12-10", "20:40", "EFT", "DEBIT", 1500.00, "EFT T MOKOENA BIRTHDAY", null, null],
+  ["2026-12-11", "15:26", "POS", "DEBIT", 6480.00, "TRUWORTHS ROSEBANK", "5651", "TRUWORTHS"],
+  ["2026-12-11", "07:18", "POS", "DEBIT", 85.00, "GAUTRAIN SANDTON", "4111", "GAUTRAIN"],
+  ["2026-12-12", "10:44", "POS", "DEBIT", 1148.63, "PICK N PAY HYDE PARK", "5411", "PICKNPAY"],
+  ["2026-12-12", "22:17", "POS", "DEBIT", 349.00, "PAYPAL *STEAMGAMES", "5816", "MCC_5815"],
+  ["2026-12-12", "14:30", "EFT", "CREDIT", 450.00, "EFT FROM L NAIDOO DINNER", null, null],
+  ["2026-12-13", "09:05", "POS", "DEBIT", 880.00, "ENGEN RIVONIA", "5541", "ENGEN"],
+];
+
+// Johannesburg is UTC+2 all year, so a local time becomes an Instant by taking 2 hours off
+function instant(date, time) {
+  const d = new Date(`${date}T${time}:00+02:00`);
+  return d.toISOString().replace(".000Z", "Z");
+}
+
+const TX = RAW
+  .map((r, i) => {
+    const [date, time, source, type, amount, description, mcc, ruleKey] = r;
+    const rule = ruleKey ? RULES[ruleKey] : null;
+    const code = rule ? rule[1] : "UNCATEGORISED";
+    return {
+      id: 4100 + i,
+      reference: `${source}-20261${date.slice(6, 7)}${date.slice(8)}-${String(7310 + i * 37).padStart(5, "0")}`,
+      clientId: CLIENT,
+      source,
+      amount,
+      transactionDate: instant(date, time),
+      currencyCode: "ZAR",
+      transactionType: type,
+      description,
+      merchantReference: source === "POS" ? `M${String(102330 + i * 911).slice(0, 6)}` : null,
+      mcc,
+      category: { code, name: CATEGORIES[code] },
+      _date: date, _time: time, _rule: rule,
+    };
+  })
+  .sort((a, b) => (b._date + b._time).localeCompare(a._date + a._time));
+
+// November 1-13, per category: the "same days last month" the comparison uses
+const NOVEMBER = {
+  GROCERIES: 3410.25, FUEL: 1980.00, TRANSPORT: 412.60, EATING_OUT: 1188.40, SHOPPING: 2150.00,
+  UTILITIES: 3614.60, HEALTH: 0, ENTERTAINMENT: 278.99, INSURANCE: 4452.50, UNCATEGORISED: 2000.00,
+};
+
+// Earlier months' totals (December is worked out from the transactions)
+const EARLIER_MONTHS = [
+  ["2026-01", 32500.00, 27104.33, 61], ["2026-02", 32500.00, 24870.12, 55], ["2026-03", 33150.00, 29341.80, 64],
+  ["2026-04", 32500.00, 26212.45, 58], ["2026-05", 32500.00, 31988.07, 70], ["2026-06", 34900.00, 25560.90, 57],
+  ["2026-07", 32500.00, 27733.14, 62], ["2026-08", 32950.00, 28120.66, 66], ["2026-09", 32500.00, 26442.31, 60],
+  ["2026-10", 32500.00, 30115.72, 68], ["2026-11", 33600.00, 34870.55, 73],
+];
+
+// ---------------------------------------------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------------------------------------------
+const money = new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR" });
+const fmt = (n) => money.format(n);
+const round2 = (n) => Math.round(n * 100) / 100;
+const pct = (part, whole) => (whole === 0 ? null : Math.round((part / whole) * 1000) / 10);
+const dayLabel = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-ZA", { day: "numeric", month: "short" });
+const monthLabel = (ym, long) =>
+  new Date(ym + "-15T12:00:00").toLocaleDateString("en-ZA", long ? { month: "long", year: "numeric" } : { month: "short" });
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const publicTx = (t) => Object.fromEntries(Object.entries(t).filter(([k]) => !k.startsWith("_")));
+
+// The API's merchant name: digits and # * / - removed, spaces collapsed, upper case
+const merchantOf = (description) =>
+  description.replace(/[0-9#*/-]/g, " ").replace(/\s+/g, " ").trim().toUpperCase();
+
+function highlight(json) {
+  return esc(JSON.stringify(json, null, 2))
+    .replace(/(&quot;[^&]*?&quot;)(\s*:)/g, '<span class="k">$1</span>$2')
+    .replace(/(:\s*)(&quot;.*?&quot;)/g, '$1<span class="s">$2</span>')
+    .replace(/(:\s*|\[\s*|,\s*)(-?\d+(\.\d+)?|true|false|null)(?=\s*[,\n\]}])/g, '$1<span class="n">$2</span>');
+}
+
+function apiPanel(path, rule, json) {
+  return `<div class="api">
+    <div class="req"><span class="verb">GET</span>https://localhost:8443${esc(path)}</div>
+    <div class="hdr">Authorization: Bearer eyJhbGciOiJSUzI1NiIs… (customer1's token)</div>
+    <div class="rule">${rule}</div>
+    <pre class="json">${highlight(json)}</pre>
+  </div>`;
+}
+
+const CLIENT_RULE = "Allowed: role <code>customer</code> and <code>client_number</code> 10000001 matches the path. " +
+  "Checked by the URL rule and by <code>@PreAuthorize(\"@clientAccess.canRead(authentication, #clientId)\")</code>.";
+
+const debits = TX.filter((t) => t.transactionType === "DEBIT");
+const credits = TX.filter((t) => t.transactionType === "CREDIT");
+const sum = (list) => round2(list.reduce((s, t) => s + t.amount, 0));
+
+// ---------------------------------------------------------------------------------------------------------------
+// Unusual payment: GET /api/clients/{id}/unusual
+// ---------------------------------------------------------------------------------------------------------------
+(function unusual() {
+  const t = TX.find((x) => x.description.startsWith("TRUWORTHS"));
+  const typical = 640.00;
+  const item = {
+    id: t.id, reference: t.reference, transactionDate: t.transactionDate, description: t.description,
+    amount: t.amount, currency: "ZAR", category: t.category, typicalAmount: typical,
+    timesTypical: Math.round((t.amount / typical) * 10) / 10, basedOn: 9,
+  };
+  const json = {
+    clientId: CLIENT, from: PERIOD.from, to: PERIOD.to, timeZone: ZONE, factor: 3, historyFrom: "2026-06-01",
+    transactions: [item],
+  };
+  document.getElementById("unusual").innerHTML = `
+    <div class="icon" aria-hidden="true">⚠️</div>
+    <div style="flex:1;min-width:0">
+      <h3>Did you make this payment?</h3>
+      <p><b>${fmt(t.amount)}</b> at <b>${esc(t.description)}</b> on ${dayLabel(t._date)} is
+        <b>${item.timesTypical}×</b> what you usually spend on ${t.category.name.toLowerCase()} (typically
+        ${fmt(typical)}, from your last ${item.basedOn} payments).</p>
+      <div class="actions"><button class="btn primary" type="button">Yes, it was me</button>
+        <button class="btn" type="button">No, report it</button></div>
+      ${apiPanel(`/api/clients/${CLIENT}/unusual`, CLIENT_RULE +
+        " A payment is unusual when it is over <code>factor</code> × the median of the client's own payments in that category.", json)}
+    </div>`;
+})();
+
+// ---------------------------------------------------------------------------------------------------------------
+// Summary: GET /api/clients/{id}/summary
+// ---------------------------------------------------------------------------------------------------------------
+(function summary() {
+  const moneyIn = sum(credits), moneyOut = sum(debits);
+  const cur = {
+    currency: "ZAR", moneyIn, moneyOut, net: round2(moneyIn - moneyOut), transactionCount: TX.length,
+    moneyInCount: credits.length, moneyOutCount: debits.length,
+    averageMoneyOut: round2(moneyOut / debits.length), largestMoneyOut: Math.max(...debits.map((t) => t.amount)),
+    uncategorisedCount: TX.filter((t) => t.category.code === "UNCATEGORISED").length,
+  };
+  const json = { clientId: CLIENT, from: PERIOD.from, to: PERIOD.to, timeZone: ZONE, currencies: [cur] };
+  document.getElementById("summary").innerHTML = `
+    <h3>December so far</h3>
+    <p class="sub">1–13 December 2026 · ${cur.transactionCount} transactions</p>
+    <div class="tiles">
+      <div class="tile"><div class="label"><span class="swatch" style="background:var(--series-1)"></span>Money in</div>
+        <div class="value">${fmt(cur.moneyIn)}</div><div class="note">${cur.moneyInCount} payments in</div></div>
+      <div class="tile"><div class="label"><span class="swatch" style="background:var(--series-2)"></span>Money out</div>
+        <div class="value">${fmt(cur.moneyOut)}</div><div class="note">${cur.moneyOutCount} payments out</div></div>
+      <div class="tile"><div class="label">Left over</div>
+        <div class="value">${fmt(cur.net)}</div><div class="note">money in minus money out</div></div>
+      <div class="tile"><div class="label">Average payment</div>
+        <div class="value">${fmt(cur.averageMoneyOut)}</div><div class="note">largest ${fmt(cur.largestMoneyOut)}</div></div>
+    </div>
+    ${apiPanel(`/api/clients/${CLIENT}/summary`, CLIENT_RULE + " Without from/to it covers this month so far.", json)}`;
+})();
+
+// ---------------------------------------------------------------------------------------------------------------
+// Spending by category: GET /api/clients/{id}/spending-by-category
+// ---------------------------------------------------------------------------------------------------------------
+const spendingByCode = {};
+debits.forEach((t) => {
+  const s = (spendingByCode[t.category.code] ||= { code: t.category.code, name: t.category.name, amount: 0, count: 0 });
+  s.amount = round2(s.amount + t.amount);
+  s.count++;
+});
+
+(function byCategory() {
+  const total = sum(debits);
+  const rows = Object.values(spendingByCode)
+    .sort((a, b) => b.amount - a.amount)
+    .map((c) => ({ ...c, share: pct(c.amount, total) }));
+  const max = rows[0].amount;
+  const json = {
+    clientId: CLIENT, from: PERIOD.from, to: PERIOD.to, timeZone: ZONE,
+    currencies: [{ currency: "ZAR", total, count: debits.length, categories: rows }],
+  };
+  document.getElementById("byCategory").innerHTML = `
+    <h3>Where your money went</h3>
+    <p class="sub">Money out by category, 1–13 December · ${fmt(total)}</p>
+    <div class="bars">
+      ${rows.map((c) => `
+        <div class="bar-row" data-tip="<b>${esc(c.name)}</b><div class='row'><span>Spent</span><span>${fmt(c.amount)}</span></div><div class='row'><span>Payments</span><span>${c.count}</span></div><div class='row'><span>Share</span><span>${c.share.toFixed(1)}%</span></div>">
+          <div class="name">${esc(c.name)}</div>
+          <div class="bar-track"><div class="bar" style="width:${(c.amount / max) * 100}%"></div></div>
+          <div class="amount">${fmt(c.amount)}<span>${c.share.toFixed(1)}%</span></div>
+        </div>`).join("")}
+    </div>
+    ${apiPanel(`/api/clients/${CLIENT}/spending-by-category`, CLIENT_RULE + " Money out only (DEBIT); share is a percentage to 1 decimal.", json)}`;
+})();
+
+// ---------------------------------------------------------------------------------------------------------------
+// Spending comparison: GET /api/clients/{id}/spending-comparison
+// ---------------------------------------------------------------------------------------------------------------
+(function comparison() {
+  const codes = [...new Set([...Object.keys(spendingByCode), ...Object.keys(NOVEMBER)])];
+  const cats = codes
+    .map((code) => {
+      const now = spendingByCode[code]?.amount ?? 0, before = NOVEMBER[code] ?? 0;
+      return { code, name: CATEGORIES[code], thisPeriod: now, previousPeriod: before,
+        change: round2(now - before), changePercent: before === 0 ? null : pct(now - before, before) };
+    })
+    .filter((c) => c.thisPeriod || c.previousPeriod)
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+  const now = sum(debits), before = round2(Object.values(NOVEMBER).reduce((a, b) => a + b, 0));
+  const cur = { currency: "ZAR", thisPeriod: now, previousPeriod: before, change: round2(now - before),
+    changePercent: pct(now - before, before), categories: cats };
+  const json = { clientId: CLIENT, month: "2026-12", timeZone: ZONE,
+    thisPeriod: { from: "2026-12-01", to: TODAY }, previousPeriod: { from: "2026-11-01", to: "2026-11-13" },
+    currencies: [cur] };
+  const change = (c) => c.change === 0 ? "–"
+    : `${c.change > 0 ? "▲" : "▼"} ${fmt(Math.abs(c.change))}${c.changePercent === null ? " (new)" : ` (${Math.abs(c.changePercent)}%)`}`;
+  document.getElementById("comparison").innerHTML = `
+    <h3>Compared with last month</h3>
+    <p class="sub">1–13 December against 1–13 November: the same days, so it's fair mid-month</p>
+    <table>
+      <thead><tr><th>Category</th><th class="num">Nov 1–13</th><th class="num">Dec 1–13</th><th class="num">Change</th></tr></thead>
+      <tbody>
+        ${cats.slice(0, 7).map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${fmt(c.previousPeriod)}</td>
+          <td class="num">${fmt(c.thisPeriod)}</td><td class="num chg">${change(c)}</td></tr>`).join("")}
+        <tr class="total"><td>All spending</td><td class="num">${fmt(before)}</td><td class="num">${fmt(now)}</td>
+          <td class="num chg">${change(cur)}</td></tr>
+      </tbody>
+    </table>
+    <p class="sub" style="margin:8px 0 0">▲ spent more · ▼ spent less · biggest changes first</p>
+    ${apiPanel(`/api/clients/${CLIENT}/spending-comparison`, CLIENT_RULE + " Without ?month= it compares this month so far with the same days last month.", json)}`;
+})();
+
+// ---------------------------------------------------------------------------------------------------------------
+// Monthly: GET /api/clients/{id}/monthly   (two series: blue money in, orange money out; legend + tooltip + table)
+// ---------------------------------------------------------------------------------------------------------------
+(function monthly() {
+  const months = EARLIER_MONTHS.map(([month, moneyIn, moneyOut, transactionCount]) =>
+    ({ month, moneyIn, moneyOut, net: round2(moneyIn - moneyOut), transactionCount }));
+  const decIn = sum(credits), decOut = sum(debits);
+  months.push({ month: "2026-12", moneyIn: decIn, moneyOut: decOut, net: round2(decIn - decOut), transactionCount: TX.length });
+  const avg = (key) => round2(months.reduce((s, m) => s + m[key], 0) / months.length);
+  const json = { clientId: CLIENT, from: "2026-01", to: "2026-12", timeZone: ZONE,
+    currencies: [{ currency: "ZAR", averageMoneyIn: avg("moneyIn"), averageMoneyOut: avg("moneyOut"), months }] };
+
+  const el = document.getElementById("monthly");
+  el.innerHTML = `
+    <div class="card-head">
+      <div><h3>Money in and out, month by month</h3>
+        <p class="sub">January – December 2026 · on average ${fmt(avg("moneyIn"))} in and ${fmt(avg("moneyOut"))} out a month · December is month to date</p></div>
+      <div class="seg" role="group" aria-label="View"><button type="button" aria-pressed="true" data-view="chart">Chart</button><button type="button" aria-pressed="false" data-view="table">Table</button></div>
+    </div>
+    <div data-pane="chart">
+      <div class="legend"><span><i style="background:var(--series-1)"></i>Money in</span><span><i style="background:var(--series-2)"></i>Money out</span></div>
+      <div class="chart-wrap"><svg class="monthly" role="img" aria-label="Money in and out per month, January to December 2026"></svg></div>
+    </div>
+    <div data-pane="table" hidden>
+      <table><thead><tr><th>Month</th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Left over</th><th class="num">Transactions</th></tr></thead>
+      <tbody>${months.map((m) => `<tr><td>${monthLabel(m.month, true)}</td><td class="num">${fmt(m.moneyIn)}</td><td class="num">${fmt(m.moneyOut)}</td><td class="num">${fmt(m.net)}</td><td class="num">${m.transactionCount}</td></tr>`).join("")}</tbody></table>
+    </div>
+    ${apiPanel(`/api/clients/${CLIENT}/monthly`, CLIENT_RULE + " Defaults to the last 12 months; a month without transactions comes back as zeros.", json)}`;
+
+  el.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
+    el.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    el.querySelectorAll("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== b.dataset.view));
+  }));
+
+  const svg = el.querySelector("svg");
+  function draw() {
+    const W = svg.clientWidth || 800, H = 260, left = 56, right = 8, top = 8, bottom = 24;
+    const plotW = W - left - right, plotH = H - top - bottom;
+    const maxV = Math.ceil(Math.max(...months.flatMap((m) => [m.moneyIn, m.moneyOut])) / 10000) * 10000;
+    const y = (v) => top + plotH - (v / maxV) * plotH;
+    const band = plotW / months.length;
+    const barW = Math.max(4, Math.min(16, band * 0.3));
+    const gap = 2; // surface gap between the pair
+    let out = "";
+    for (let v = 0; v <= maxV; v += 10000) {
+      out += `<line class="gridline" x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"/>`;
+      out += `<text class="axis-label" x="${left - 8}" y="${y(v) + 4}" text-anchor="end">R${v / 1000}k</text>`;
+    }
+    // Bars with 4px rounded tops, square at the baseline
+    const barPath = (x, v) => {
+      const h = Math.max(1, (v / maxV) * plotH), yy = top + plotH - h, r = Math.min(4, h, barW / 2);
+      return `M${x},${top + plotH}V${yy + r}Q${x},${yy} ${x + r},${yy}H${x + barW - r}Q${x + barW},${yy} ${x + barW},${yy + r}V${top + plotH}Z`;
+    };
+    months.forEach((m, i) => {
+      const cx = left + band * i + band / 2;
+      out += `<path class="in" d="${barPath(cx - barW - gap / 2, m.moneyIn)}"/>`;
+      out += `<path class="out" d="${barPath(cx + gap / 2, m.moneyOut)}"/>`;
+      out += `<text class="axis-label" x="${cx}" y="${H - 6}" text-anchor="middle">${monthLabel(m.month)}</text>`;
+      out += `<rect class="hit" data-i="${i}" x="${left + band * i}" y="${top}" width="${band}" height="${plotH}" rx="4"/>`;
+    });
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.innerHTML = out;
+    svg.querySelectorAll(".hit").forEach((r) => {
+      const m = months[+r.dataset.i];
+      r.dataset.tip = `<b>${monthLabel(m.month, true)}${m.month === "2026-12" ? " (to date)" : ""}</b>
+        <div class='row'><span><i style='background:var(--series-1)'></i>Money in</span><span>${fmt(m.moneyIn)}</span></div>
+        <div class='row'><span><i style='background:var(--series-2)'></i>Money out</span><span>${fmt(m.moneyOut)}</span></div>
+        <div class='row'><span>Left over</span><span>${fmt(m.net)}</span></div>`;
+    });
+  }
+  draw();
+  addEventListener("resize", draw);
+})();
+
+// ---------------------------------------------------------------------------------------------------------------
+// Top merchants: GET /api/clients/{id}/top-merchants
+// ---------------------------------------------------------------------------------------------------------------
+(function merchants() {
+  const by = {};
+  debits.forEach((t) => {
+    const m = (by[merchantOf(t.description)] ||= { merchant: merchantOf(t.description), category: t.category, total: 0, count: 0, lastPaid: t._date });
+    m.total = round2(m.total + t.amount);
+    m.count++;
+    if (t._date > m.lastPaid) m.lastPaid = t._date;
+  });
+  const list = Object.values(by)
+    .map((m) => ({ ...m, average: round2(m.total / m.count) }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 6)
+    .map(({ merchant, category, total, count, average, lastPaid }) => ({ merchant, category, total, count, average, lastPaid }));
+  const json = { clientId: CLIENT, from: PERIOD.from, to: PERIOD.to, timeZone: ZONE, currencies: [{ currency: "ZAR", merchants: list }] };
+  document.getElementById("merchants").innerHTML = `
+    <h3>Where you spend the most</h3>
+    <p class="sub">Top merchants, 1–13 December. Branch numbers are stripped, so both Checkers visits count together</p>
+    <div class="list">
+      ${list.map((m) => `<div class="item">
+        <div class="main">${esc(m.merchant)}<span class="pill">${esc(m.category.name)}</span></div>
+        <div class="amt">${fmt(m.total)}</div>
+        <div class="meta">${m.count} payment${m.count > 1 ? "s" : ""} · last ${dayLabel(m.lastPaid)}</div>
+        <div class="amt-sub">avg ${fmt(m.average)}</div></div>`).join("")}
+    </div>
+    ${apiPanel(`/api/clients/${CLIENT}/top-merchants?limit=6`, CLIENT_RULE, json)}`;
+})();
+
+// ---------------------------------------------------------------------------------------------------------------
+// Recurring payments: GET /api/clients/{id}/recurring
+// ---------------------------------------------------------------------------------------------------------------
+(function recurring() {
+  const p = (merchant, code, typicalAmount, lastAmount, monthsSeen, timesPaid, firstPaid, lastPaid, nextExpected, active = true) =>
+    ({ merchant, category: { code, name: CATEGORIES[code] }, typicalAmount, lastAmount, monthsSeen, timesPaid, firstPaid, lastPaid, nextExpected, active });
+  const payments = [
+    p("DISCOVERY HEALTH MEDICAL AID", "INSURANCE", 3840.00, 3840.00, 7, 7, "2026-06-01", "2026-12-01", "2027-01-01"),
+    p("CITY OF JOHANNESBURG RATES", "UTILITIES", 2290.40, 2315.60, 7, 7, "2026-06-05", "2026-12-05", "2027-01-05"),
+    p("VODACOM CONTRACT", "UTILITIES", 799.00, 799.00, 7, 7, "2026-06-01", "2026-12-01", "2027-01-01"),
+    p("OLD MUTUAL LIFE COVER", "INSURANCE", 612.50, 612.50, 7, 7, "2026-06-01", "2026-12-01", "2027-01-01"),
+    p("NETFLIX.COM", "ENTERTAINMENT", 199.00, 199.00, 7, 7, "2026-06-03", "2026-12-03", "2027-01-03"),
+    p("SPOTIFY PREMIUM", "ENTERTAINMENT", 79.99, 79.99, 7, 7, "2026-06-07", "2026-12-07", "2027-01-07"),
+    p("SHOWMAX", "ENTERTAINMENT", 99.00, 99.00, 4, 4, "2026-06-14", "2026-09-14", null, false),
+  ];
+  const activeTotal = round2(payments.filter((x) => x.active).reduce((s, x) => s + x.typicalAmount, 0));
+  const json = { clientId: CLIENT, from: "2026-06-13", to: TODAY, timeZone: ZONE,
+    currencies: [{ currency: "ZAR", activeMonthlyTotal: activeTotal, payments }] };
+  document.getElementById("recurring").innerHTML = `
+    <h3>Subscriptions and debit orders</h3>
+    <p class="sub">Found automatically: about the same amount, about once a month, for at least 3 of the last 6 months</p>
+    <p class="rec-total">About <b>${fmt(activeTotal)}</b> goes out every month on these.</p>
+    <div class="list">
+      ${payments.map((x) => `<div class="item"${x.active ? "" : ' style="opacity:.62"'}>
+        <div class="main">${esc(x.merchant)}${x.active ? "" : '<span class="pill">stopped</span>'}</div>
+        <div class="amt">${fmt(x.typicalAmount)}</div>
+        <div class="meta">${x.active ? `next about ${dayLabel(x.nextExpected)}` : `last paid ${dayLabel(x.lastPaid)}: no payment for over 40 days`} · paid ${x.timesPaid}×</div>
+        <div class="amt-sub">${esc(x.category.name)}</div></div>`).join("")}
+    </div>
+    ${apiPanel(`/api/clients/${CLIENT}/recurring`, CLIENT_RULE + " Looks back 6 months; a payment is no longer active after 40 days without one.", json)}`;
+})();
+
+// ---------------------------------------------------------------------------------------------------------------
+// Transactions: GET /api/clients/{id}/transactions  and  GET /api/transactions/{id}
+// ---------------------------------------------------------------------------------------------------------------
+(function transactions() {
+  const el = document.getElementById("transactions");
+  const cats = [...new Set(TX.map((t) => t.category.code))].sort();
+  el.innerHTML = `
+    <h3>Transactions</h3>
+    <p class="sub">Search, filter and sort; select a transaction to see why it got its category</p>
+    <div class="filters">
+      <input type="search" id="q" placeholder="Search the description, e.g. checkers" aria-label="Search">
+      <select id="cat" aria-label="Category"><option value="">All categories</option>${cats.map((c) => `<option value="${c}">${CATEGORIES[c]}</option>`).join("")}</select>
+      <select id="type" aria-label="Money in or out"><option value="">In and out</option><option value="debit">Money out</option><option value="credit">Money in</option></select>
+      <select id="sort" aria-label="Sort"><option value="date,desc">Newest first</option><option value="date,asc">Oldest first</option><option value="amount,desc">Largest first</option><option value="amount,asc">Smallest first</option></select>
+    </div>
+    <table class="tx-table">
+      <thead><tr><th>Date</th><th>Description</th><th>Category</th><th class="num">Amount</th></tr></thead>
+      <tbody id="txBody"></tbody>
+    </table>
+    <div class="api" id="txApi"></div>`;
+
+  const q = el.querySelector("#q"), cat = el.querySelector("#cat"), type = el.querySelector("#type"), sort = el.querySelector("#sort");
+  function render() {
+    const text = q.value.trim();
+    const [by, dir] = sort.value.split(",");
+    let rows = TX.filter((t) =>
+      (text.length < 2 || t.description.toUpperCase().includes(text.toUpperCase())) &&
+      (!cat.value || t.category.code === cat.value) &&
+      (!type.value || t.transactionType === type.value.toUpperCase()));
+    rows.sort((a, b) => {
+      const d = by === "amount" ? a.amount - b.amount : (a._date + a._time).localeCompare(b._date + b._time);
+      return dir === "asc" ? d : -d;
+    });
+    el.querySelector("#txBody").innerHTML = rows.length
+      ? rows.map((t) => `<tr data-id="${t.id}">
+          <td>${dayLabel(t._date)}</td>
+          <td class="desc">${esc(t.description)} <span class="src">${t.source.replace("_", " ")}</span></td>
+          <td>${esc(t.category.name)}</td>
+          <td class="num ${t.transactionType === "CREDIT" ? "credit" : ""}">${t.transactionType === "CREDIT" ? "+" : "−"}${fmt(t.amount)}</td></tr>`).join("")
+      : `<tr><td colspan="4" class="empty">No transactions match. (The API needs at least 2 characters to search.)</td></tr>`;
+
+    const params = new URLSearchParams();
+    if (text.length >= 2) params.set("q", text);
+    if (cat.value) params.set("category", cat.value.toLowerCase());
+    if (type.value) params.set("type", type.value);
+    if (sort.value !== "date,desc") { params.set("sort", by); params.set("direction", dir); }
+    const qs = params.toString();
+    const page = { items: rows.slice(0, 3).map(publicTx), page: 0, size: 50, totalItems: rows.length, totalPages: rows.length ? 1 : 0 };
+    el.querySelector("#txApi").innerHTML = apiPanel(`/api/clients/${CLIENT}/transactions${qs ? "?" + qs : ""}`,
+      CLIENT_RULE + " Pages of 50 by default, 200 at most. (JSON shortened to the first 3 items.)", page).replace(/^<div class="api">|<\/div>$/g, "");
+  }
+  [q, cat, type, sort].forEach((x) => x.addEventListener("input", render));
+  render();
+
+  el.querySelector("#txBody").addEventListener("click", (e) => {
+    const row = e.target.closest("tr[data-id]");
+    if (row) openDetails(TX.find((t) => t.id === +row.dataset.id));
+  });
+})();
+
+function openDetails(t) {
+  const r = t._rule;
+  const ruleDto = r ? { id: r[0], matchType: r[2], pattern: r[2] === "MCC" ? null : r[3],
+    mccFrom: r[2] === "MCC" ? r[4] : null, mccTo: r[2] === "MCC" ? r[5] : null } : null;
+  const pad = (n) => String(n).padStart(4, "0");
+  const explanation = !r ? "No category rule matched the description or the merchant category code"
+    : r[2] === "DESCRIPTION_STARTS_WITH" ? `The description starts with "${r[3]}"`
+    : r[2] === "DESCRIPTION_CONTAINS" ? `The description contains "${r[3]}"`
+    : r[4] === r[5] ? `The merchant category code is ${pad(r[4])}`
+    : `The merchant category code is between ${pad(r[4])} and ${pad(r[5])}`;
+  const json = {
+    transaction: publicTx(t),
+    categorisation: { matchedBy: !r ? "NONE" : r[2] === "MCC" ? "MCC" : "DESCRIPTION", rule: ruleDto, explanation },
+  };
+  const local = new Date(t.transactionDate).toLocaleString("en-ZA", { timeZone: ZONE, dateStyle: "long", timeStyle: "short" });
+  const drawer = document.getElementById("drawer");
+  drawer.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <span class="src">${t.transactionType === "CREDIT" ? "Money in" : "Money out"} · ${t.source.replace("_", " ")}</span>
+      <button class="btn" type="button" id="closeDrawer">Close</button>
+    </div>
+    <h3 style="margin-top:12px">${esc(t.description)}</h3>
+    <div class="big">${t.transactionType === "CREDIT" ? "+" : "−"}${fmt(t.amount)}</div>
+    <div class="src">${local}</div>
+    <dl class="kv">
+      <dt>Category</dt><dd>${esc(t.category.name)}</dd>
+      <dt>Reference</dt><dd><code>${esc(t.reference)}</code></dd>
+      <dt>Merchant category code</dt><dd>${t.mcc ? `<code>${t.mcc}</code>` : "–"}</dd>
+      <dt>Merchant reference</dt><dd>${t.merchantReference ? `<code>${t.merchantReference}</code>` : "–"}</dd>
+    </dl>
+    <div class="why"><b>Why "${esc(t.category.name)}"?</b>${esc(explanation)}.${r ? "" :
+      " It may get a category once someone adds a rule for it: rules admins see the most common uncategorised merchants in <code>/api/insights/uncategorised</code>."}</div>
+    ${apiPanel(`/api/transactions/${t.id}`, "Allowed: role <code>customer</code>, and the transaction belongs to client 10000001. " +
+      "Another client's transaction gets 404, exactly as if it didn't exist.", json)}`;
+  drawer.classList.add("open");
+  drawer.setAttribute("aria-hidden", "false");
+  document.getElementById("drawerBack").classList.add("open");
+  drawer.querySelector("#closeDrawer").addEventListener("click", closeDetails);
+  drawer.querySelector("#closeDrawer").focus();
+}
+function closeDetails() {
+  document.getElementById("drawer").classList.remove("open");
+  document.getElementById("drawer").setAttribute("aria-hidden", "true");
+  document.getElementById("drawerBack").classList.remove("open");
+}
+document.getElementById("drawerBack").addEventListener("click", closeDetails);
+addEventListener("keydown", (e) => e.key === "Escape" && closeDetails());
+
+// ---------------------------------------------------------------------------------------------------------------
+// What customer1 can't do
+// ---------------------------------------------------------------------------------------------------------------
+(function denied() {
+  const problem = (status, title, path) => ({ type: "about:blank", title, status, instance: path });
+  const cases = [
+    ["/api/clients/10000002/summary", 403, "Forbidden", "Another customer's data", "The token's client_number is 10000001, not 10000002."],
+    ["/api/transactions/4321", 404, "Not Found", "Another customer's transaction", "Answered exactly like a transaction that doesn't exist, so it gives nothing away."],
+    ["/api/insights/uncategorised", 403, "Forbidden", "The rules team's report", "Needs the rules-admin role: it covers every client."],
+  ];
+  document.getElementById("denied").innerHTML = `
+    <h3>What customer1 can't see</h3>
+    <p class="sub">The same token, asking for things that aren't theirs. Every call without a valid token gets 401.</p>
+    <div class="deny">${cases.map(([path, status, title, what, why]) => `
+      <div class="case"><b>${what}</b><div><code>GET ${path}</code></div>
+        <div class="status">${status} ${title}</div><div>${why}</div>
+        ${apiPanel(path, "Refused.", problem(status, title, path)).replace('class="api"', 'class="api" style="border-top-color:transparent;padding-top:6px"')}
+      </div>`).join("")}</div>`;
+})();
+
+// ---------------------------------------------------------------------------------------------------------------
+// Tooltips (bars and months), and the API switch
+// ---------------------------------------------------------------------------------------------------------------
+const tip = document.getElementById("tooltip");
+document.addEventListener("mousemove", (e) => {
+  const target = e.target.closest("[data-tip]");
+  if (!target) { tip.classList.remove("show"); return; }
+  tip.innerHTML = target.dataset.tip;
+  tip.classList.add("show");
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.pageX + 14, y = e.pageY - h - 10;
+  if (x + w > scrollX + innerWidth - 8) x = e.pageX - w - 14;
+  if (y < scrollY + 60) y = e.pageY + 16;
+  tip.style.left = x + "px";
+  tip.style.top = y + "px";
+});
+const apiToggle = document.getElementById("apiToggle");
+const showApi = (on) => { apiToggle.checked = on; document.body.classList.toggle("show-api", on); history.replaceState(null, "", on ? "#api" : location.pathname); };
+apiToggle.addEventListener("change", (e) => showApi(e.target.checked));
+// Open the page with #api at the end of its address to start with the API calls showing
+if (location.hash === "#api") showApi(true);
+</script>
+</body>
+</html>
