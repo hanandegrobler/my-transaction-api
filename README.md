@@ -1,9 +1,66 @@
 # my-transaction-api
 
-This is an API service to provide a user access to transaction data.
+This is an API service to provide a user access to transaction data: not just a list of transactions, but what they
+mean.
 
-Transactions arrive on Kafka topics, one per source (POS, EFT and debit orders). They are validated and stored in
-Postgres, and a REST API returns a client's transactions. Metrics, traces and logs go to Grafana.
+The full technical details are in **[TECH-SPEC.md](TECH-SPEC.md)**.
+
+---
+
+## Problem statement
+
+A bank's transactions come from many systems: card machines (POS), EFTs and debit orders. Each arrives on its own
+stream, in large volumes, and sometimes twice or malformed.
+
+What a customer sees at the end is usually a raw list: `CHECKERS SANDTON 2231`, `DEBIT ORDER 00418`,
+`SNAPSCAN*T MOKOENA`. That list answers *"what happened?"* but not the questions people actually have:
+
+- **Where does my money go?** Spending is scattered across hundreds of lines with cryptic descriptions.
+- **Am I spending more than last month?** Nobody adds it up by hand.
+- **What am I still paying for?** Subscriptions and debit orders are easy to forget, and they keep running.
+- **Is this payment normal?** An unusually large payment hides among ordinary ones until the statement arrives.
+
+And the bank has to answer those questions **at volume, without losing or double-counting a transaction, and without
+any customer ever seeing another customer's data.**
+
+---
+
+## My approach
+
+**1. Ingest reliably, at volume.**
+Each source publishes to its own Kafka topic. The service reads messages in batches of up to 500 and saves each batch
+with **one SQL statement**, about **10,000 transactions a second** on a laptop (against about 180 one at a time).
+Every transaction has a unique reference, so a message delivered twice is saved once. A bad message goes to a
+**dead-letter topic** on its own; the good messages around it are still saved.
+
+**2. Give every transaction a meaning.**
+As it's saved, each transaction is **categorised** (Groceries, Fuel, Eating out ...) by rules stored in the database:
+first by its description (`CHECKERS` → Groceries), then by the card network's merchant category code. Each
+transaction records *which rule* chose its category, so the answer to "why is this Groceries?" is always available.
+
+**3. Turn transactions into answers.**
+The REST API answers the customer's questions directly:
+
+| The question | The endpoint |
+|---|---|
+| Where does my money go? | `spending-by-category`, `top-merchants` |
+| Am I spending more than before? | `spending-comparison` (this month so far against the same days last month), `monthly` |
+| What am I still paying for? | `recurring`: payments to the same merchant, about the same amount, about once a month |
+| Is this payment normal? | `unusual`: payments more than 3 times the customer's usual amount in that category |
+| What happened? | `transactions`, searchable and filterable, and `summary` |
+
+The heavy lifting happens **in the database** (sums, medians, month boundaries in South African time), so the API
+reads a few rows instead of thousands. Amounts in different currencies are never added together.
+
+**4. Secure by default.**
+Keycloak logs people in (OAuth 2.0 with PKCE); the API checks every token. A customer can only read **their own**
+client, checked twice: at the URL and on every endpoint, and a test fails the build if an endpoint has no rule.
+**Every connection is encrypted**, including mutual TLS between the service and Kafka.
+
+**5. Built to run, not just to demo.**
+Metrics, logs and traces go to a **Grafana dashboard** through OpenTelemetry. **116 tests** run against real
+Postgres, Kafka and Keycloak in containers. GitHub Actions builds, tests and scans every change for security bugs,
+leaked secrets and vulnerable dependencies.
 
 ```
 POS system          ──► pos-transactions          ─┐
@@ -13,280 +70,68 @@ Debit order system  ──► debit-order-transactions  ─┘           │
                                                                └──► Grafana (metrics, traces, logs)
 ```
 
-## Tech stack
+---
 
-- Java 25, Spring Boot 4.2, Maven (through the included wrapper)
-- Postgres 19 with Flyway migrations, Spring Data JPA
-- Apache Kafka 4.4 (KRaft, no ZooKeeper) with Spring Kafka
-- springdoc-openapi (Swagger UI)
-- OpenTelemetry, Micrometer and Grafana otel-lgtm (Grafana, Prometheus, Loki, Tempo)
-- JUnit 5, Testcontainers, Awaitility
-- GitHub Actions, Dependabot, SpotBugs + FindSecBugs, OSV-Scanner, gitleaks
+## Customer segmentation
 
-## Getting started
+Different people use the same data for different reasons. Each segment is a role in Keycloak, and each sees only what
+it needs.
 
-You need **Java 25** and **Docker** (Docker Desktop on Windows or macOS).
+| Segment | Who they are | What they need | What they get |
+|---|---|---|---|
+| **Retail customers** (`customer`) | Account holders, through the bank's app or website | To understand and control their own money | Their own transactions and every insight, for **their client only**. Another client's data simply doesn't exist for them |
+| **Support staff and bank systems** (`support`) | Call-centre agents helping a customer; other bank services (logging in as a system, not a person) | To see what the customer sees, for any customer | Any client's transactions and insights, plus the service's health and metrics |
+| **Category rules team** (`rules-admin`) | The people who maintain the categorisation rules | To know where the rules fall short | The most common **uncategorised merchants** across all clients, to decide which rules to add next |
+
+Within retail customers, the insights serve different needs:
+
+| Customer | Most useful insight |
+|---|---|
+| **Budgeting:** wants to know where the money goes | Spending by category, top merchants, the monthly trend |
+| **Subscription-heavy:** streaming, gym, insurance | Recurring payments, with what they cost per month and when the next one is due; ones that have stopped are marked inactive |
+| **Security-conscious:** watching for fraud or mistakes | Unusual payments, flagged against their own normal spending |
+| **Multi-currency:** travels or shops abroad | Every figure split per currency, never mixed |
+
+`docs/customer-view.html` shows what a retail customer's screen could look like, built only from these endpoints.
+
+---
+
+## Try it
+
+You need **Java 25** and **Docker**. Create the local certificates once (Git Bash on Windows), then start the app:
 
 ```bash
+./scripts/generate-certs.sh
 ./mvnw spring-boot:run        # Windows: mvnw.cmd spring-boot:run
 ```
 
-Spring Boot starts the containers in `compose.yaml` for you (Postgres, Kafka, Kafka UI and Grafana) and connects to
-them. If some of them are already running, it doesn't start the rest, so start them all yourself:
+Spring Boot starts Postgres, Kafka, Kafka UI, Keycloak and Grafana from `compose.yaml`.
 
-```bash
-docker compose up -d
-```
-
-Flyway creates the tables on the first start. The app then runs on http://localhost:8080.
-
-| Tool | Link | Use it to |
-|---|---|---|
-| Swagger UI | http://localhost:8080/swagger-ui.html | Try the API |
-| Kafka UI | http://localhost:8091 | Post messages to the topics and see rejected ones |
-| Grafana | http://localhost:3000/d/my-transaction-api | See the app's dashboard, logs and traces |
-| Actuator | http://localhost:8080/actuator/health | Check health and metrics |
-
-None of these need a login. **The API has no authentication yet**, so don't expose it outside your machine.
-
-Postgres gets a random host port each time it starts. To run SQL against it:
-
-```bash
-docker compose exec postgres psql -U myuser -d mydatabase -c "SELECT * FROM transactions ORDER BY id"
-```
-
-## Sending transactions
-
-Post a JSON message to one of the topics, for example from Kafka UI (**Topics** → topic → **Produce Message**), or from
-any client on `localhost:9092`:
-
-```json
-{
-  "reference": "POS-000123",
-  "clientId": 10000001,
-  "amount": 250.75,
-  "transactionDate": "2026-12-10T09:00:00Z",
-  "currencyCode": "ZAR",
-  "transactionType": "DEBIT",
-  "description": "Checkers Sandton",
-  "merchantReference": "INV-2026-0042",
-  "mcc": "5411"
-}
-```
-
-| Field | Rule |
+| Tool | Link |
 |---|---|
-| `reference` | Required, up to 100 characters, unique across all topics |
-| `clientId` | Required, 8 digits |
-| `amount` | Required, positive, up to 4 decimals |
-| `transactionDate` | Required, ISO-8601 date and time with a time zone |
-| `currencyCode` | Required, 3 capital letters (ISO 4217, such as `ZAR`) |
-| `transactionType` | Required, `DEBIT` or `CREDIT` |
-| `description` | Optional, up to 255 characters, such as the merchant or payment narrative |
-| `merchantReference` | Optional, up to 100 characters: the merchant's own reference, such as an invoice or order number |
-| `mcc` | Optional, 4 digits: the merchant category code that card payments carry, such as `5411` for supermarkets. Used to categorise the transaction. Anything else is ignored, not rejected |
+| Swagger UI | https://localhost:8443/swagger-ui.html (click **Authorize**, log in as `customer1` / `customer1`) |
+| Kafka UI | http://localhost:8091 (post transactions to a topic) |
+| Grafana | http://localhost:3000/d/my-transaction-api |
+| Keycloak | https://localhost:8543 (admin / admin) |
 
-What happens to a message:
+Run the tests (Docker needed): `./mvnw verify`.
 
-- **Valid:** it is saved. The topic decides the source (`POS`, `EFT` or `DEBIT_ORDER`), so the message has no `source`
-  field. A `source` field in a message is ignored.
-- **Categorised:** the transaction gets a category (see [Categories](#categories)).
-- **Duplicate `reference`:** it is ignored, so a message delivered twice is saved once.
-- **Invalid JSON or values:** it is moved to the topic's dead-letter topic, such as `pos-transactions-dlt`. The valid
-  messages next to it are still saved.
-- **An `mcc` that isn't 4 digits:** the `mcc` is ignored and a warning is logged, but the transaction is still saved.
-  It is categorised by its description if a rule matches, and is otherwise Uncategorised.
-- **Refused by the database** (for example, text Postgres can't store): only that message is dead-lettered.
-- **Other errors**, such as the database being down: the batch is retried 3 times, one second apart, then dead-lettered.
+## Tech stack
 
-## API
+Java 25, Spring Boot 4.2, Postgres 19 (Flyway), Kafka 4.4, Keycloak 26, OpenTelemetry with Grafana, Testcontainers,
+GitHub Actions.
 
-| Method | Path | Returns |
-|---|---|---|
-| `GET` | `/api/clients/{clientId}/transactions` | The client's transactions, newest first. `400` if `clientId` isn't 8 digits |
-| `GET` | `/api/categories` | All categories, by name |
+## More detail
 
-```json
-[
-  {
-    "id": 42,
-    "reference": "POS-000123",
-    "clientId": 10000001,
-    "source": "POS",
-    "amount": 250.7500,
-    "transactionDate": "2026-12-10T09:00:00Z",
-    "currencyCode": "ZAR",
-    "transactionType": "DEBIT",
-    "description": "Checkers Sandton",
-    "merchantReference": "INV-2026-0042",
-    "mcc": "5411",
-    "category": { "code": "GROCERIES", "name": "Groceries" }
-  }
-]
-```
-
-The full description is in Swagger UI, and as JSON at http://localhost:8080/v3/api-docs.
-
-A [Bruno](https://www.usebruno.com/) collection is in `bruno/`. Open the folder in Bruno and pick the **local**
-environment.
-
-## Categories
-
-Every transaction gets a category, such as Groceries or Transport, when it is saved. The rules are in the
-`category_rules` table, and each transaction records the rule that chose its category (`category_rule_id`).
-
-There are two kinds of rule, tried in this order:
-
-1. **Description rules** match the transaction's `description`, ignoring case: `DESCRIPTION_STARTS_WITH` (such as
-   `CHECKERS`) or `DESCRIPTION_CONTAINS` (such as `NETFLIX`). If several match, the **longest pattern** wins.
-2. **MCC rules** match the `mcc` against one code or a range (`5411`, or `3000`-`3299` for airlines). If several match,
-   the **narrowest range** wins.
-
-If nothing matches, or the message has neither a description nor an MCC, the transaction is **Uncategorised**.
-
-This lets a description rule override a broad MCC. For example, `UBER EATS` is registered with the taxi MCC, but the
-description rule `UBER EATS` makes it Eating out. For a merchant that sells many kinds of goods, leave it to the MCC.
-
-- **Rules are loaded once, when the app starts,** into memory, so categorising adds almost nothing to each save.
-  To change the rules, add a migration (see Database) and deploy.
-- **Existing transactions are not re-categorised** when rules change. Only transactions saved afterwards use the new
-  rules, and `category_rule_id` shows which rule each one used.
-- **Starter rules** (60 MCC rules and 46 description rules for South African merchants) are in
-  `V4__create_categories_and_rules.sql`. They are examples to change.
-- **Metrics:** `transactions.categorised`, tagged `matched_by` (`description`, `mcc` or `none`), is on the Grafana
-  dashboard, along with a count of uncategorised transactions. A lot of `none` means rules are missing.
-
-## Configuration
-
-Settings are in `src/main/resources/application.yml`. Each topic maps to the source saved with its transactions:
-
-```yaml
-app:
-  kafka:
-    topics:
-      pos-transactions: POS
-      eft-transactions: EFT
-      debit-order-transactions: DEBIT_ORDER
-```
-
-To add a source, add a line and restart. The app creates the topic and its `-dlt` topic, and starts listening to it.
-Any setting can also be overridden with an environment variable, such as `SPRING_KAFKA_BOOTSTRAP_SERVERS`.
-
-The settings that decide how fast messages are saved are described under [Throughput](#throughput).
-
-## Throughput
-
-Messages are saved in **batches**, in parallel:
-
-- **Batching:** the listener receives up to `spring.kafka.consumer.max-poll-records` messages (500) at once, checks each
-  one, and saves the valid ones with a single SQL statement and a single commit. The cost of a database round trip and a
-  commit is paid once per batch, not once per message. This is by far the biggest gain.
-- **Partitions:** each topic and each `-dlt` topic is created with `app.kafka.partitions` partitions (3). A partition is
-  read by one consumer thread at a time, so partitions set how much work can happen in parallel. The `-dlt` topics need
-  as many partitions as their topics. If a topic already exists with fewer, the app adds partitions at start-up. Kafka
-  never removes partitions, so lowering the setting later has no effect.
-- **Concurrency:** `spring.kafka.listener.concurrency` (3) is the number of consumer threads. More threads than
-  partitions would sit idle.
-
-Measured on a laptop (12 cores), with Postgres, Kafka and the app all on the same machine, using messages that are
-spread over the three topics, are categorised, and include 2% repeated references:
-
-| | Messages per second | 1,000,000 messages take |
-|---|---|---|
-| One message per insert, 1 partition, 1 thread (before) | about 180 | about 90 minutes |
-| Batches of up to 500, 3 partitions per topic, 3 threads | about 10,000 to 14,000 | about 70 to 100 seconds |
-
-Real hardware, a separate database server and your message sizes will change the numbers, so run the load test where it
-matters. Keep these points in mind:
-
-- **The batch size is a ceiling, not a delay.** Kafka hands over whatever has arrived, up to 500. At a trickle each batch
-  is one or a few messages, so there's no added latency.
-- **Messages can be saved out of order.** Batches from different partitions are saved in parallel, and messages have no
-  key. A transaction's `reference` makes saving safe to repeat, but nothing here guarantees order. If one client's
-  transactions must be processed in order, the producer has to use the `clientId` as the message key, so they share a
-  partition.
-- **The database is the limit.** The app can read faster than one Postgres server can write. More threads help only
-  while the database has spare capacity.
-- **Don't change a topic's partitions casually in production.** Adding partitions changes which partition a keyed
-  message goes to.
-
-### Load test
-
-`ThroughputLoadTest` sends messages to throwaway Postgres and Kafka containers and times how long until they are all
-saved. It is off by default, so it doesn't slow the normal build. Your own database and topics aren't touched.
-
-```bash
-./mvnw test -Dtest=ThroughputLoadTest -DloadTest=true -DloadTest.messages=200000
-```
-
-It prints the throughput and the batch sizes, and writes them to `target/load-test-result.txt`. To compare settings,
-pass them on the command line, for example `-Dspring.kafka.listener.concurrency=1` or
-`-Dspring.kafka.consumer.max-poll-records=1000`. Results vary by about 20% between runs on a laptop, so repeat a run
-before drawing conclusions.
-
-## Database
-
-Flyway runs the migrations in `src/main/resources/db/migration` when the app starts. Hibernate then checks that the
-entities match the tables (`ddl-auto: validate`); it never changes the schema itself. To change the schema, add a new
-`V<n>__description.sql` file. Never edit a migration that has already run.
-
-The `transactions` table also enforces the rules above with constraints, so bad data can't get in another way.
-
-## Observability
-
-- **Grafana dashboard** (http://localhost:3000/d/my-transaction-api): messages saved, duplicate and rejected per
-  source, save time, API requests and response times, and warning and error logs.
-- **Explore** (http://localhost:3000/explore): search logs in Loki, metrics in Prometheus and traces in Tempo. A trace
-  follows a message from Kafka to the database, and log lines link to their trace.
-- **Custom metrics:** `transactions.consumed` (tagged with `result`, `reason` and `source`), `transactions.save` (time to
-  save one batch), `transactions.batch.size` (transactions per batch) and `transactions.categorised`, also at
-  http://localhost:8080/actuator/metrics. The dashboard's Throughput row shows transactions saved per second.
-- **Logs:** readable in the console, JSON (Elastic Common Schema) in `logs/my-transaction-api.log`.
-
-## Tests
-
-```bash
-./mvnw verify
-```
-
-This builds the app, runs the tests and runs the security scan. The tests need Docker: Testcontainers starts its own
-throwaway Postgres and Kafka, so they don't touch your local data, and Grafana doesn't need to be running.
-
-| Test | Covers |
+| Topic | In TECH-SPEC.md |
 |---|---|
-| `MyTransactionApiApplicationTests` | The app starts, the migrations run, the table rejects invalid rows |
-| `TransactionControllerTests` | The endpoint: results, ordering, empty list, invalid client IDs |
-| `CategoryMatcherTests` | The category rules: precedence, ranges, case, missing values (no Docker needed) |
-| `CategoryControllerTests` | The categories endpoint |
-| `TransactionConsumerTests` | Each topic, duplicates across topics, dead-lettering, categorising, bursts that mix valid and invalid messages, a message the database refuses, metrics |
-| `TopicPartitionsTests` | Every topic and `-dlt` topic has the configured partitions, and an existing topic gets more |
-| `ThroughputLoadTest` | Messages per second. Off by default (see [Load test](#load-test)) |
-
-## CI and security
-
-| Workflow | Runs | Does |
-|---|---|---|
-| `ci.yml` | Push to `main`, pull requests | Builds, tests and runs SpotBugs + FindSecBugs (`./mvnw verify`) |
-| `security.yml` | Push to `main`, pull requests, Mondays | Checks dependencies with OSV-Scanner and git history with gitleaks |
-
-Dependabot opens pull requests each week for updates to the Maven dependencies, the images in `compose.yaml` and the
-GitHub Actions. Some versions aren't visible to it and need updating by hand: the scanner images in `security.yml` and
-the Testcontainers images in `TestcontainersConfiguration.java`.
-
-## Project layout
-
-```
-src/main/java/com/example/mytransactionapi/
-├── kafka/            Kafka listener, message, topics and error handling
-├── category/         Categories, category rules and the matcher that applies them
-├── transaction/      Entity, repository, REST controller and response record
-└── observability/    Sends logs to OpenTelemetry
-src/main/resources/
-├── application.yml
-├── db/migration/     Flyway migrations
-└── logback-spring.xml
-src/test/java/        Integration tests (Testcontainers)
-grafana/              Dashboard provisioned into Grafana
-bruno/                Bruno API collection
-compose.yaml          Local Postgres, Kafka, Kafka UI and Grafana
-```
+| Message format and what happens to bad messages | [Sending transactions](TECH-SPEC.md#sending-transactions) |
+| Every endpoint, with parameters and examples | [API](TECH-SPEC.md#api) |
+| Roles, test users and tokens | [Security](TECH-SPEC.md#security) |
+| Certificates and TLS | [Transport security](TECH-SPEC.md#transport-security-tls) |
+| Category rules | [Categories](TECH-SPEC.md#categories) |
+| Batching, partitions and the load test | [Throughput](TECH-SPEC.md#throughput) |
+| Migrations and indexes | [Database](TECH-SPEC.md#database) |
+| Dashboard, metrics and logs | [Observability](TECH-SPEC.md#observability) |
+| What each test covers | [Tests](TECH-SPEC.md#tests) |
+| Where the code is | [Project layout](TECH-SPEC.md#project-layout) |
