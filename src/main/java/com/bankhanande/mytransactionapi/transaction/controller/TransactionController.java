@@ -34,6 +34,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.format.annotation.DateTimeFormat.ISO;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -81,6 +82,7 @@ public class TransactionController {
      * A client's transactions, one page at a time, newest first unless sort and direction say otherwise. All filters
      * are optional and are combined with AND. Dates are whole days in the API's time zone, both inclusive.
      */
+    @PreAuthorize("@clientAccess.canRead(authentication, #clientId)")
     @GetMapping("/clients/{clientId}/transactions")
     public PageResponse<TransactionDto> findByClient(
             @PathVariable @Min(10_000_000) @Max(99_999_999) Integer clientId,
@@ -124,6 +126,8 @@ public class TransactionController {
     }
 
     /** One transaction, with the rule that chose its category and why. */
+    // Which client the transaction belongs to is only known once it is loaded: the method checks that itself
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'SUPPORT')")
     @GetMapping("/transactions/{id}")
     public TransactionDetailsDto findById(@PathVariable @Positive Long id, Authentication caller) {
         Transaction transaction = repository

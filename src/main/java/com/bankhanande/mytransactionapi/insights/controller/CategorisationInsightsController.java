@@ -17,11 +17,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * How well the category rules work, across all clients. For the people who maintain the rules, not for clients:
- * it should be limited to them when the API gets security.
+ * How well the category rules work, across all clients. Only for the people who maintain the rules (rules-admin).
  */
 @RestController
 @RequestMapping("/api/insights")
+@PreAuthorize("hasRole('RULES_ADMIN')")
 public class CategorisationInsightsController {
 
     private final PaymentPatternsRepository patterns;
@@ -37,7 +37,6 @@ public class CategorisationInsightsController {
      * The merchants of uncategorised transactions in the period, most common first: the rules most worth adding.
      * from and to default to the first of the current month and today.
      */
-    @PreAuthorize("transactions-re")
     @GetMapping("/uncategorised")
     public UncategorisedDto uncategorised(
             @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate from,
