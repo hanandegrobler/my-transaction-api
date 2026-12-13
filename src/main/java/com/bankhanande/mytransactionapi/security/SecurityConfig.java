@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -34,8 +35,13 @@ import org.springframework.web.client.RestTemplate;
  *   <li>health, info, Swagger UI and the OpenAPI description: open; other actuator endpoints: support
  *   <li>anything else: refused
  * </ul>
+ *
+ * <p>Each controller method also carries the same rule as {@code @PreAuthorize} (switched on by
+ * {@link EnableMethodSecurity}), so the rule sits next to the code it protects, and a method moved to another path
+ * keeps it. Both must allow a request.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean

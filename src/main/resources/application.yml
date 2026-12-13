@@ -69,7 +69,9 @@ management:
         include: health,info,metrics
   endpoint:
     health:
-      show-details: always
+      # Anyone may see whether the app is UP. The details (database, disk, certificates) only with the support role
+      show-details: when-authorized
+      roles: SUPPORT
   tracing:
     sampling:
       probability: 1.0
