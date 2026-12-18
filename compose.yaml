@@ -95,7 +95,7 @@ services:
       - './certs/keycloak.crt:/opt/keycloak/conf/tls/keycloak.crt:ro'
       - './certs/keycloak.key:/opt/keycloak/conf/tls/keycloak.key:ro'
   grafana:
-    image: 'grafana/otel-lgtm:0.42.0'
+    image: 'grafana/otel-lgtm:0.43.0'
     ports:
       - '127.0.0.1:3000:3000'
       - '127.0.0.1:4317:4317'
