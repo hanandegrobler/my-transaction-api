@@ -80,7 +80,7 @@ services:
   # Logs people in and issues the tokens the API checks. HTTPS only. The realm (roles, clients, test users) is imported
   # from keycloak/ on first start. Admin console: https://localhost:8543 (admin / admin).
   keycloak:
-    image: 'keycloak/keycloak:26.8.2'
+    image: 'keycloak/keycloak:26.8.4-0'
     command: ['start-dev', '--import-realm']
     environment:
       - 'KC_BOOTSTRAP_ADMIN_USERNAME=admin'
